@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Decision models | Microsoft Foundry</title>
+    <link rel="icon" href="/static/decision.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/tokens.css" />
+    <link rel="stylesheet" href="/static/baseline.css" />
+    <link rel="stylesheet" href="/static/workbench-v5.css" />
+    <script type="module" src="/static/workbench-v5.js"></script>
+  </head>
+  <body>
+    <div class="demo-shell">
+      <header class="demo-header">
+        <a class="demo-brand" href="/" aria-label="Decision models home">
+          <span class="demo-brand__family">Microsoft Foundry</span>
+          <span class="demo-brand__divider" aria-hidden="true"></span>
+          <span>Decision models</span>
+        </a>
+        <div class="demo-header__actions">
+          <a href="https://github.com/michalmar/azure-bits/tree/main/foundry-decision-models">GitHub</a>
+        </div>
+      </header>
+
+      <main class="demo-main">
+        <div class="demo-page-head">
+          <h1>Same tickets. Two models.</h1>
+          <p class="demo-lead">
+            Run a set of support tickets through Microsoft-Decision-1.1 and GPT-6 Luna.
+            See each answer arrive and compare it with the ground truth.
+          </p>
+        </div>
+        <p class="mode-note" id="mode-note">Loading demo configuration&hellip;</p>
+
+        <section class="batch-workbench" aria-labelledby="batch-heading">
+          <div class="results-heading">
+            <div>
+              <h2 id="batch-heading">Batch comparison</h2>
+              <p id="batch-note">The sample tickets and ground truth are shown below.</p>
+            </div>
+            <button type="button" class="demo-button demo-button--primary" id="batch-button" disabled>
+              Run all tickets
+            </button>
+          </div>
+          <p class="run-status" id="batch-status" role="status"></p>
+          <div class="batch-scroll" role="region" aria-label="Ticket results" tabindex="0">
+            <table class="batch-table">
+              <thead>
+                <tr>
+                  <th scope="col">Ticket</th>
+                  <th scope="col">Ground truth</th>
+                  <th scope="col">Microsoft-Decision-1.1</th>
+                  <th scope="col">GPT-6 Luna</th>
+                </tr>
+              </thead>
+              <tbody id="batch-results"></tbody>
+            </table>
+          </div>
+          <dl class="batch-summary" id="batch-summary" hidden>
+            <div><dt>Microsoft-Decision-1.1</dt><dd id="batch-decision-summary"></dd></div>
+            <div><dt>GPT-6 Luna</dt><dd id="batch-luna-summary"></dd></div>
+          </dl>
+          <figure class="batch-time-chart" id="batch-time-chart" aria-labelledby="batch-chart-title" hidden>
+            <figcaption id="batch-chart-title">Total batch time <span>Shorter is faster</span></figcaption>
+            <ul>
+              <li>
+                <span>Microsoft-Decision-1.1</span><strong id="batch-decision-total"></strong>
+                <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+                  <rect id="batch-decision-bar" width="0" height="1" />
+                </svg>
+              </li>
+              <li>
+                <span>GPT-6 Luna</span><strong id="batch-luna-total"></strong>
+                <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+                  <rect id="batch-luna-bar" width="0" height="1" />
+                </svg>
+              </li>
+            </ul>
+          </figure>
+          <p class="model-latency" id="batch-total-comparison" role="status" hidden></p>
+          <p class="demo-field__hint">
+            Total time runs from the shared start to each model's last answer. It excludes sign-in and browser time.
+          </p>
+        </section>
+
+        <div class="demo-workbench">
+          <form class="demo-workbench__controls" id="compare-form">
+            <label class="demo-field">
+              <span class="demo-field__label">Scenario</span>
+              <select class="demo-control" id="scenario" required disabled></select>
+            </label>
+            <label class="demo-field">
+              <span class="demo-field__label">Ticket text</span>
+              <textarea class="demo-control demo-control--textarea" id="ticket" required maxlength="4000" readonly></textarea>
+            </label>
+            <button type="submit" class="demo-button demo-button--primary" id="compare-button" disabled>
+              Compare models
+            </button>
+            <p class="run-status" id="run-status" role="status"></p>
+            <details class="routing-rules">
+              <summary>Routing question and allowed queues</summary>
+              <p id="question"></p>
+              <dl id="routes"></dl>
+            </details>
+          </form>
+
+          <section class="demo-workbench__output" aria-labelledby="results-heading">
+            <div class="results-heading">
+              <div>
+                <h2 id="results-heading">Single-ticket comparison</h2>
+                <p id="speed-summary" class="speed-summary" role="status" hidden></p>
+                <p id="expected" hidden></p>
+              </div>
+              <div class="threshold-field">
+                <label for="threshold">Auto-route threshold <strong id="threshold-value">75%</strong></label>
+                <input type="range" id="threshold" min="0" max="100" step="1" value="75"
+                  aria-describedby="threshold-help" aria-valuetext="75%" />
+                <span class="demo-field__hint" id="threshold-help">Adjust without rerunning the models.</span>
+              </div>
+            </div>
+            <div class="model-grid">
+              <article class="model-lane" aria-labelledby="decision-title">
+                <h3 id="decision-title">Microsoft-Decision-1.1</h3>
+                <p class="model-api">Foundry System One API</p>
+                <div id="decision-result" class="model-result"></div>
+              </article>
+              <article class="model-lane" aria-labelledby="luna-title">
+                <h3 id="luna-title">GPT-6 Luna</h3>
+                <p class="model-api">Azure OpenAI Decisions API</p>
+                <div id="luna-result" class="model-result"></div>
+              </article>
+            </div>
+            <p class="demo-field__hint">
+              The threshold uses the selected queue's probability from each API. This is a
+              simulated routing policy; no ticket is sent to a queue.
+            </p>
+          </section>
+        </div>
+
+        <footer class="sources" aria-label="Reference links">
+          <a href="https://commandline.microsoft.com/microsoft-decision-model-ga/">Launch announcement</a>
+          <a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision">Microsoft Decision API</a>
+          <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/decisions">Azure OpenAI Decisions API</a>
+        </footer>
+        <noscript>Enable JavaScript to run the comparison.</noscript>
+      </main>
+    </div>
+  </body>
+</html>
