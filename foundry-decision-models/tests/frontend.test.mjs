@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { compareLatency, modelLatency, routingAction } from "../static/policy.js";
+import { estimateBatchCost } from "../static/pricing-v1.js";
 import { compareTotals, readResults, scoreBatch } from "../static/race-v4.js";
 
 test("the selected queue probability controls auto-routing including threshold equality", () => {
@@ -63,6 +64,47 @@ test("full-batch totals use each lane's last elapsed time and exclude incomplete
   assert.deepEqual(compareTotals(100, 70), { faster: "luna", difference: 30, savedFraction: .3 });
   assert.deepEqual(compareTotals(100, 100), { faster: null, difference: 0, savedFraction: 0 });
   assert.equal(compareTotals(70, null), null);
+});
+
+test("batch costs sum reported usage, including Luna cache reads, writes and output", () => {
+  const examples = { first: {}, second: {} };
+  const results = {
+    first: {
+      decision: { usage: { input_tokens: 120, output_tokens: 5 } },
+      luna: { usage: {
+        input_tokens: 2000, output_tokens: 2,
+        input_tokens_details: { cached_tokens: 400, cache_write_tokens: 600 },
+      } },
+    },
+    second: {
+      decision: { usage: { input_tokens: 150 } },
+      luna: { usage: { input_tokens: 150, output_tokens: 1 } },
+    },
+  };
+  assert.deepEqual(estimateBatchCost(examples, results, "decision"), {
+    input: 270, output: null, cached: 0, written: 0, nanoUsd: 11340,
+  });
+  assert.deepEqual(estimateBatchCost(examples, results, "luna"), {
+    input: 2150, output: 3, cached: 400, written: 600, nanoUsd: 195500,
+  });
+});
+
+test("batch cost distinguishes reported zero from missing, failed, or invalid usage", () => {
+  const examples = { first: {} };
+  const estimate = (result) => estimateBatchCost(examples, { first: { luna: result } }, "luna");
+  assert.equal(estimate({ usage: { input_tokens: 0, output_tokens: 0 } }).nanoUsd, 0);
+  assert.equal(estimate(undefined), null);
+  assert.equal(estimate({ error: "Timed out", usage: { input_tokens: 0, output_tokens: 0 } }), null);
+  for (const usage of [
+    { input_tokens: 200 },
+    { input_tokens: 200, output_tokens: "0" },
+    { input_tokens: 1024, output_tokens: 0 },
+    { input_tokens: 200, output_tokens: 0, input_tokens_details: null },
+    { input_tokens: 200, output_tokens: 0, input_tokens_details: { cached_tokens: null, cache_write_tokens: 0 } },
+    { input_tokens: 200, output_tokens: 0, input_tokens_details: { cached_tokens: 110, cache_write_tokens: 91 } },
+  ]) {
+    assert.equal(estimate({ usage }), null);
+  }
 });
 
 test("the stream presents a complete record without waiting for later byte chunks", async () => {

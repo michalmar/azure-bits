@@ -1,6 +1,8 @@
 ---
 name: azure-demo-frontend
-description: Create, redesign, or polish small frontend demos in the azure-bits repository using its shared visual language: white canvas, near-black sticky header, ink-blue editorial typography, restrained cyan emphasis, low-radius controls, image-led layouts, and accessible responsive behavior. Use for new demo pages, galleries, playgrounds, comparison tools, forms, and customer-facing proof-of-concept interfaces that should match the repository's other demos.
+description: >-
+  Build or polish Azure Bits demo frontends using the shared design system.
+  Use for demo pages, galleries, playgrounds, comparisons, and tool-progress views.
 license: MIT
 ---
 
@@ -33,11 +35,10 @@ Do not replace this relationship with a new theme for each demo.
 
 ## Start here
 
-Read these references before editing:
-
-- [Design system](references/design-system.md)
-- [Reusable patterns](references/patterns.md)
-- [Validation checklist](references/validation.md)
+Start with the [design system](references/design-system.md). For comparisons,
+tool runs, or other interactive states, use the matching
+[pattern](references/patterns.md). Before handoff, run the applicable
+[validation checks](references/validation.md).
 
 Copy these assets into the demo's own frontend folder, then adapt them:
 

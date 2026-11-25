@@ -39,6 +39,13 @@ Exercise:
 - downloads when present;
 - session reset when present.
 
+For model comparisons with an offline preview, open it without credentials:
+it should make no inference request or display live timings. For independent
+runs, delay one response and check that its peer appears first; fail one
+response and check that the incomplete run has no overall winner. For tool
+runs, verify that repeated calls have distinct rows and the finished output
+opens for its reader.
+
 ## Accessibility checks
 
 - All controls have accessible names.

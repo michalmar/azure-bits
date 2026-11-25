@@ -53,7 +53,7 @@ async function loadConfig() {
   $("primaryRoute").textContent = `${gw.primaryModel} → ${body.large.modelId}`;
   $("fallbackRoute").textContent = `${gw.fallbackModel} → ${body.small.modelId}`;
   $("directRoute").textContent = `${body.direct.endpoint.replace("https://", "")} / ${body.direct.deployment}`;
-  $("burstKeyName").textContent = gw.burstKeyName;
+  $("burstIdentityName").textContent = gw.burstIdentityName;
   $("burstModel").textContent = gw.burstModel;
   const params = (p) =>
     [p.reasoningEffort && `reasoning ${p.reasoningEffort}`, p.temperature != null ? `temperature ${p.temperature}` : "default temperature"]
@@ -69,7 +69,7 @@ async function loadConfig() {
   $("burstButton").disabled = !gw.burstConfigured;
   $("runStatus").textContent = gw.configured
     ? "Ready. Start with Request 1 on the direct path, then repeat via the gateway."
-    : "Gateway keys are not set. The direct baseline works; see README to configure the gateway.";
+    : "Gateway endpoint is not set. See README to configure the gateway and managed identities.";
 }
 
 function setSample(name) {
@@ -110,7 +110,7 @@ function renderRun(run) {
   const evidence = Object.assign({}, ...(run.gatewayEvidence ?? []));
   const rows = [
     ["Status", ok ? "ok" : `error ${run.error?.httpStatus ?? ""}`.trim(), ok ? "good" : "bad"],
-    ["Path", run.path === "direct" ? "direct (Entra ID, no gateway)" : "AI Gateway (api-key)"],
+    ["Path", run.path === "direct" ? "direct (managed identity, no gateway)" : "AI Gateway (managed identity)"],
     ["Requested model", run.requestedModel],
     ["Served model", run.servedModel ? `${run.servedModel} (${run.servedTier})` : "—"],
     ["Fallback", run.fallback ? `yes · switched by ${run.switchedBy}` : "no", run.fallback ? "warn" : null],
@@ -185,8 +185,8 @@ async function burst() {
     }
     $("burstResults").hidden = false;
     $("burstSummary").textContent =
-      `${body.accepted} accepted, ${body.rejected} rejected for key "${body.keyName}" in ${fmt.ms(body.wallClockMs)}.` +
-      (body.control ? ` Control request with key "${body.control.keyName}": HTTP ${body.control.httpStatus}.` : "");
+      `${body.accepted} accepted, ${body.rejected} rejected for identity "${body.identityName}" in ${fmt.ms(body.wallClockMs)}.` +
+      (body.control ? ` Control request with identity "${body.control.identityName}": HTTP ${body.control.httpStatus}.` : "");
     const strip = $("burstStrip");
     strip.replaceChildren();
     const item = (r, control) =>
@@ -229,7 +229,7 @@ async function loadAudit() {
         { id: `audit-${e.id}` },
         el("td", { textContent: fmt.time(e.timestamp) }),
         el("td", {}, el("button", { type: "button", textContent: e.id, onclick: () => showAudit(e.id) })),
-        el("td", { textContent: `${e.path} · ${e.keyName}` }),
+        el("td", { textContent: `${e.path} · ${e.identityName}` }),
         el("td", { textContent: `${e.requestedModel} → ${served}` }),
         el("td", { textContent: e.httpStatus ?? "ERR", dataset: { tone: e.httpStatus && e.httpStatus < 300 ? "good" : "bad" } }),
         el("td", { textContent: e.gatewayDecision, dataset: { tone: tone(e.gatewayDecision) } }),

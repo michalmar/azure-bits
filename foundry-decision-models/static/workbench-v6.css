@@ -152,23 +152,23 @@
   color: var(--slate);
 }
 
-.batch-time-chart {
+.batch-chart {
   margin: var(--space-16) 0 var(--space-12);
   max-width: 640px;
 }
 
-.batch-time-chart figcaption {
+.batch-chart figcaption, .batch-cost h3 {
   font-weight: 650;
 }
 
-.batch-time-chart figcaption span {
+.batch-chart figcaption span {
   margin-inline-start: var(--space-8);
   color: var(--slate);
   font-size: .875rem;
   font-weight: normal;
 }
 
-.batch-time-chart ul {
+.batch-chart ul {
   display: grid;
   gap: var(--space-12);
   margin: var(--space-12) 0 0;
@@ -176,18 +176,18 @@
   list-style: none;
 }
 
-.batch-time-chart li {
+.batch-chart li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4) var(--space-12);
 }
 
-.batch-time-chart strong {
+.batch-chart strong {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
-.batch-time-chart svg {
+.batch-chart svg {
   grid-column: 1 / -1;
   display: block;
   width: 100%;
@@ -196,8 +196,35 @@
   fill: var(--action);
 }
 
-.batch-time-chart #batch-luna-bar {
+.batch-chart-luna {
   fill: var(--slate);
+}
+
+.batch-cost {
+  border-top: 1px solid var(--hairline);
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+}
+
+.batch-cost h3 {
+  font-size: 1rem;
+  margin: 0 0 var(--space-8);
+}
+
+.batch-chart-tokens, .batch-pricing {
+  color: var(--slate);
+  font-size: .875rem;
+}
+
+.batch-chart-tokens {
+  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
+}
+
+.batch-pricing summary {
+  display: list-item;
+  cursor: pointer;
+  padding-block: var(--space-12);
 }
 
 .results-heading .speed-summary, .model-latency {

@@ -47,8 +47,8 @@ def stage(destination: Path) -> None:
     destination.mkdir()
     (destination / "static").mkdir()
     shutil.copyfile(ROOT / "static/index.html", destination / "index.html")
-    for name in ("workbench-v5.js", "race-v4.js", "policy.js", "decision.svg",
-                 "baseline.css", "workbench-v5.css", "tokens.css"):
+    for name in ("workbench-v6.js", "race-v4.js", "policy.js", "pricing-v1.js", "decision.svg",
+                 "baseline.css", "workbench-v6.css", "tokens.css"):
         shutil.copyfile(ROOT / "static" / name, destination / "static" / name)
 
 

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import os
 
 
 DATA_SCOPE = "https://cognitiveservices.azure.com/.default"
+GATEWAY_SCOPE = "https://azure-api.net/aigateway/.default"
 MAX_INPUT_CHARS = 60_000
 MAX_BURST_REQUESTS = 20
 
@@ -37,10 +38,9 @@ class Settings:
     gateway_endpoint: str
     gateway_primary_model: str
     gateway_fallback_model: str
-    gateway_app_key: str = field(repr=False)
-    gateway_burst_key: str = field(repr=False)
-    gateway_app_key_name: str
-    gateway_burst_key_name: str
+    gateway_app_identity_name: str
+    gateway_burst_identity_name: str
+    gateway_burst_client_id: str
     burst_model: str
     fallback_on: frozenset[str]
     large: Profile
@@ -50,11 +50,11 @@ class Settings:
 
     @property
     def gateway_configured(self) -> bool:
-        return bool(self.gateway_endpoint and self.gateway_app_key)
+        return bool(self.gateway_endpoint)
 
     @property
-    def burst_key_configured(self) -> bool:
-        return bool(self.gateway_endpoint and self.gateway_burst_key)
+    def burst_identity_configured(self) -> bool:
+        return bool(self.gateway_endpoint and self.gateway_burst_client_id)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -99,10 +99,9 @@ class Settings:
             gateway_endpoint=gateway,
             gateway_primary_model=primary,
             gateway_fallback_model=_text("GATEWAY_FALLBACK_MODEL", "summarizer-small"),
-            gateway_app_key=os.getenv("GATEWAY_APP_KEY", "").strip(),
-            gateway_burst_key=os.getenv("GATEWAY_BURST_KEY", "").strip(),
-            gateway_app_key_name=_text("GATEWAY_APP_KEY_NAME", "summarizer-app"),
-            gateway_burst_key_name=_text("GATEWAY_BURST_KEY_NAME", "burst-client"),
+            gateway_app_identity_name=_text("GATEWAY_APP_IDENTITY_NAME", "summarizer-app"),
+            gateway_burst_identity_name=_text("GATEWAY_BURST_IDENTITY_NAME", "burst-client"),
+            gateway_burst_client_id=os.getenv("GATEWAY_BURST_CLIENT_ID", "").strip(),
             burst_model=os.getenv("GATEWAY_BURST_MODEL", "").strip() or primary,
             fallback_on=fallback_on,
             large=large,

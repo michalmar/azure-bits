@@ -59,6 +59,28 @@ alternatives.
 
 Do not repeat metadata that is identical across all items.
 
+For a live comparison, decide what is being measured before laying out a
+scoreboard:
+
+- Give each model the same inputs. If an example has a known answer, show it
+  beside the actual answers and keep it out of the model inputs. A custom
+  input with no ground truth gets no correctness score.
+- For a batch, state what runs in parallel and what runs in sequence. If
+  the models run independently, display each answer when it arrives and let
+  each model advance without waiting for its peer.
+- Label units and timing boundaries (e.g. request sent to complete response).
+  Distinguish per-request latency from elapsed time for a batch. Compare totals
+  only for the same completed workload; show partial failures, not a winner.
+  Sample mode gets no latency, speedup, or implied live winner.
+
+## Tool progress
+
+When the point of the demo is how an agent used tools, turn actual events into
+one row per invocation. Update that row from started to completed or failed;
+two calls to the same tool remain two rows. Pair icons with text. Link a report
+only when an output exists and the intended reader can open it. A replay is
+labeled as a replay, not animated as if a live tool were running.
+
 ## Input/output workbench
 
 Use for generators, analyzers, search tools, and transformation demos.

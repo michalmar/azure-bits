@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.scenario import EXAMPLES, QUESTION, ROUTES
-from app.service import ComparisonService, TOKEN_SCOPE
+from app.service import ComparisonService, TOKEN_SCOPE, decision_response
 
 
 PROBABILITIES = {"billing": 0.95, "technical": 0.01, "account": 0.02, "general": 0.02}
@@ -30,7 +30,10 @@ LUNA_RESPONSE = {
         ],
         "confidence": 0.92,
     }],
-    "usage": {"input_tokens": 116, "output_tokens": 0},
+    "usage": {
+        "input_tokens": 116, "output_tokens": 0,
+        "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+    },
 }
 LIVE = Settings(
     mode="live",
@@ -60,6 +63,19 @@ class ConfigurationTests(unittest.TestCase):
         }, clear=True):
             with self.assertRaisesRegex(ValueError, "DECISION_ENDPOINT"):
                 Settings.from_env()
+
+
+class UsageTests(unittest.TestCase):
+    def test_pricing_counters_preserve_malformed_vs_absent_details(self):
+        response = {**LUNA_RESPONSE, "usage": {
+            "input_tokens": 1024, "output_tokens": 0,
+            "input_tokens_details": {"cached_tokens": True, "audio_tokens": 17},
+        }}
+        self.assertEqual(decision_response(response, "luna")["usage"], {
+            "input_tokens": 1024, "output_tokens": 0,
+            "input_tokens_details": {"cached_tokens": None},
+        })
+        self.assertIsNone(decision_response({**LUNA_RESPONSE, "usage": None}, "luna")["usage"])
 
 
 class AppTests(unittest.TestCase):

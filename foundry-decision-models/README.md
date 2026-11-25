@@ -19,7 +19,7 @@ with the allowlisted Microsoft Entra account, or run the offline preview below.
 
 Use Python 3.11 or later. No Azure credentials or deployments are needed for the
 local preview. **Show all 10 sample tickets** and **Show sample results** use hand-authored probabilities
-loaded into the browser; it does not call Foundry or report latency. Reload
+loaded into the browser; the preview does not call Foundry or report latency, usage, or cost. Reload
 the tab after updating the preview so it picks up the new browser code.
 
 ```bash
@@ -79,6 +79,31 @@ ten-ticket suite makes twenty.
   to every ticket. The ten fictional examples
   are a demo, not a benchmark; results vary by run.
   Preview and failed requests do not produce comparative timing.
+- After a complete live batch, a second chart compares **estimated model
+  inference cost in USD**. The app sums the API-reported token counts for each
+  model and applies the rates below. The percentage is the difference divided
+  by the higher estimate. Both models must return decisions with the required
+  usage for all ten tickets; missing usage is not treated as free. Unreported
+  output usage does not affect Decision's estimate because its output is free.
+
+### Pricing snapshot
+
+The app pins Microsoft Foundry **Global Standard pay-as-you-go** list rates,
+checked **2026-11-19**. This demo makes individual online requests, not Azure
+Batch API requests. Rates are USD per million tokens:
+
+| Model | Input | Cached input | Cache writes | Output |
+| --- | ---: | ---: | ---: | ---: |
+| [Microsoft-Decision-1.1](https://commandline.microsoft.com/microsoft-decision-model-ga/#pricing) | $0.042 | — | — | Free |
+| [GPT-6 Luna (short context)](https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/) | $0.10 | $0.01 | $0.125 | $0.50 |
+
+Luna's cache reads and writes are included in reported input tokens and priced
+separately, not counted again at the regular rate. The demo does not request
+extended cache retention. If a counter is omitted for a request with fewer than
+[1,024 input tokens](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching),
+that counter is zero for this estimate. The estimate excludes hosting, taxes,
+and negotiated discounts; it is not an invoice amount. Update
+[`static/pricing-v1.js`](static/pricing-v1.js) when refreshing the rate snapshot.
 
 See the [GA announcement](https://commandline.microsoft.com/microsoft-decision-model-ga/),
 [Microsoft Decision API guide](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision),

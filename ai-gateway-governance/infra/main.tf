@@ -103,7 +103,8 @@ resource "azapi_resource" "container_app" {
     identity = {
       type = "UserAssigned"
       userAssignedIdentities = {
-        "${azurerm_user_assigned_identity.demo.id}" = {}
+        "${azurerm_user_assigned_identity.demo.id}"  = {}
+        "${azurerm_user_assigned_identity.burst.id}" = {}
       }
     }
     properties = {
@@ -140,12 +141,13 @@ resource "azapi_resource" "container_app" {
               { name = "AZURE_CLIENT_ID", value = azurerm_user_assigned_identity.demo.client_id },
               { name = "FOUNDRY_OPENAI_ENDPOINT", value = var.foundry_openai_endpoint },
               { name = "DIRECT_LARGE_DEPLOYMENT", value = var.direct_large_deployment },
-              { name = "GATEWAY_ENDPOINT", value = var.gateway_endpoint },
+              { name = "GATEWAY_ENDPOINT", value = "https://${azapi_resource.gateway.output.properties.frontend.defaultHostname}" },
+              { name = "GATEWAY_BURST_CLIENT_ID", value = azurerm_user_assigned_identity.burst.client_id },
               { name = "GATEWAY_PRIMARY_MODEL", value = var.gateway_primary_model },
               { name = "GATEWAY_FALLBACK_MODEL", value = var.gateway_fallback_model },
               { name = "GATEWAY_BURST_MODEL", value = "" },
-              { name = "GATEWAY_APP_KEY_NAME", value = var.gateway_app_key_name },
-              { name = "GATEWAY_BURST_KEY_NAME", value = var.gateway_burst_key_name },
+              { name = "GATEWAY_APP_IDENTITY_NAME", value = var.gateway_app_identity_name },
+              { name = "GATEWAY_BURST_IDENTITY_NAME", value = var.gateway_burst_identity_name },
               { name = "FALLBACK_ON", value = "token_limit_exceeded,cost_limit_exceeded,request_rate_limited" },
               { name = "LARGE_MODEL_ID", value = "gpt-6.1-sol" },
               { name = "SMALL_MODEL_ID", value = "gpt-6-luna" },

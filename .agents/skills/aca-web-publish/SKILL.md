@@ -44,7 +44,7 @@ reaches Blob through a VNet and a private endpoint.
 
 ## Decide before deploying
 
-Confirm the subscription, dedicated resource group, content directory and who
+Confirm the subscription, demo resource group, content directory and who
 may read the site. Explain the resources and ongoing charges: Express compute,
 ACR, private endpoint, private DNS, Storage and retrieval/transfer. Scale-to-zero
 applies to application replicas, not the whole resource group's bill.
@@ -60,7 +60,28 @@ feature is unavailable, report the conflict and ask for direction.
 
 ## Architecture and implementation
 
-Use the supplied assets rather than inventing another proxy:
+**For Azure Bits, provision with Terraform.** A separate app does not imply a
+separate environment. Choose a hosting pattern before provisioning:
+
+- **Shared foundation:** [Copilot harness Terraform](../../../foundry-copilot-harness/infra/main.tf)
+  creates a demo RG and app while referencing the existing Express environment,
+  registry, storage and user-assigned identity. Confirm which resources may be
+  reused, how the demo's content is isolated, and any extra role assignments.
+  Leave shared resources outside the new demo's Terraform ownership.
+- **Dedicated foundation:** [Decision models deployment guide](../../../foundry-decision-models/infra/README.md)
+  provisions separate hosting while reusing existing Foundry deployments.
+  Use this when isolation or independent lifecycle is required. Parameterize
+  target values; IDs, model names and reader choices in an example are not defaults.
+
+Confirm reader access independently of hosting. For single-tenant Entra, name
+the approved readers: specific object IDs, or all authenticated users of that
+tenant **only when explicitly requested**. The bundled reader matches individual
+identities; tenant-wide access requires support like the
+[harness reader](../../../foundry-copilot-harness/app/auth.py), not just an
+allowlist string. Verify tenant and allow/deny behavior before claiming access.
+
+Reuse the supplied app and publishing scripts. The Bicep assets below describe
+the foundation and app for reference; in this repo use the Terraform path above:
 
 - `assets/infra/main.bicep`: Express environment, delegated VNet subnet, private
   Blob endpoint/DNS, Cool account and private container, ACR and user identity.
@@ -90,17 +111,18 @@ data-plane upload.
 
 ## Deployment sequence
 
-1. Inspect installed Azure CLI/Bicep and the effective approved package feed.
+1. Inspect installed Azure CLI and IaC tooling (Terraform in Azure Bits) and the effective approved package feed.
    Check compatible versions in that feed, preserve the supplied dependency
    lock, and resolve there. Never bypass a managed feed or quarantine.
-2. Deploy the foundation to the authorized dedicated resource group. Inspect
-   the Express mode, VNet subnet, endpoint approval, private DNS link and Storage
-   flags before deploying or publishing content.
+2. Deploy the authorized dedicated foundation, or reuse the approved shared
+   foundation without redeploying it. Check the Express mode, VNet subnet,
+   endpoint approval, private DNS link and Storage flags before publishing.
 3. Build the code-only container in ACR with the approved package index. A local
    Docker daemon is not required. Do not upload the website, secrets or unrelated
    repository files as part of the build context.
-4. Deploy an empty, explicitly authorized anonymous bootstrap. Discover the
-   **actual returned HTTPS origin**, then configure it as `PUBLIC_BASE_URL`.
+4. Deploy an empty app locked to health checks. If using the standalone
+   anonymous bootstrap instead, get explicit approval and keep it empty.
+   Discover the **actual returned HTTPS origin**, then configure it as `PUBLIC_BASE_URL`.
    Do not guess or register placeholder OAuth callback URLs.
 5. Register/configure the chosen reader provider at
    `<actual-origin>/oauth/<provider>/callback`, then set the provider credentials

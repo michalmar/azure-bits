@@ -31,7 +31,7 @@
           <h1>Same app. Governed by the gateway.</h1>
           <p class="demo-lead">
             A meeting-notes summarizer calls a model directly, then through AI Gateway. The gateway
-            enforces a token cap and a per-key rate limit. When it blocks the large model, the app
+            enforces a per-identity rate limit. When it blocks the large model, the app
             falls back to the small one and keeps working.
           </p>
           <p class="demo-support">
@@ -64,7 +64,7 @@
             <fieldset class="demo-field choice-group">
               <legend class="demo-field__label">Path</legend>
               <label class="choice"><input type="radio" name="path" value="direct" /> <span>Direct baseline <small>Entra ID, no gateway</small></span></label>
-              <label class="choice"><input type="radio" name="path" value="gateway" checked /> <span>Via AI Gateway <small>API key, policies applied</small></span></label>
+              <label class="choice"><input type="radio" name="path" value="gateway" checked /> <span>Via AI Gateway <small>Managed identity, policies applied</small></span></label>
             </fieldset>
 
             <div class="demo-field">
@@ -88,7 +88,7 @@
               <h2>Request 3 · rate-limit test</h2>
               <p class="demo-field__hint">
                 Sends parallel tiny requests to <code id="burstModel">primary alias</code> with the
-                <code id="burstKeyName">burst-client</code> key, then one control request with the app key.
+                <code id="burstIdentityName">burst-client</code> identity, then one control request with the app identity.
               </p>
               <label class="demo-field burst-count">
                 <span class="demo-field__label">Parallel requests</span>
@@ -136,7 +136,7 @@
           <div class="results-heading">
             <div>
               <h2 id="auditHeading">Audit trail</h2>
-              <p>Every model call, newest first. Also written to <code>logs/audit.jsonl</code>. Key values are never logged, only key names.</p>
+              <p>Every model call, newest first. Also written to <code>logs/audit.jsonl</code>. Tokens are never logged, only identity names.</p>
             </div>
             <div class="audit-actions">
               <button class="demo-button demo-button--secondary" id="refreshAudit" type="button">Refresh</button>
@@ -149,7 +149,7 @@
                 <tr>
                   <th scope="col">Time</th>
                   <th scope="col">Correlation ID</th>
-                  <th scope="col">Path · key</th>
+                  <th scope="col">Path · identity</th>
                   <th scope="col">Requested → served</th>
                   <th scope="col">HTTP</th>
                   <th scope="col">Decision</th>

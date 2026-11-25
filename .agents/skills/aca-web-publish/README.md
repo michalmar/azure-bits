@@ -10,6 +10,10 @@ public network.
 
 ## Use
 
+In Azure Bits, start with the [Terraform hosting decision](SKILL.md#architecture-and-implementation):
+choose shared or dedicated hosting and confirm reader access. The Bicep
+foundation command below is the standalone example, not the repo deployment path.
+
 ```text
 Publish this site on ACA Express in Sweden Central. Keep all content in private
 Cool-tier Blob Storage, use a VNet/private endpoint, and scale on HTTP from zero

@@ -7,8 +7,8 @@
     <link rel="icon" href="/static/decision.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/tokens.css" />
     <link rel="stylesheet" href="/static/baseline.css" />
-    <link rel="stylesheet" href="/static/workbench-v5.css" />
-    <script type="module" src="/static/workbench-v5.js"></script>
+    <link rel="stylesheet" href="/static/workbench-v6.css" />
+    <script type="module" src="/static/workbench-v6.js"></script>
   </head>
   <body>
     <div class="demo-shell">
@@ -61,7 +61,7 @@
             <div><dt>Microsoft-Decision-1.1</dt><dd id="batch-decision-summary"></dd></div>
             <div><dt>GPT-6 Luna</dt><dd id="batch-luna-summary"></dd></div>
           </dl>
-          <figure class="batch-time-chart" id="batch-time-chart" aria-labelledby="batch-chart-title" hidden>
+          <figure class="batch-chart" id="batch-time-chart" aria-labelledby="batch-chart-title" hidden>
             <figcaption id="batch-chart-title">Total batch time <span>Shorter is faster</span></figcaption>
             <ul>
               <li>
@@ -73,7 +73,7 @@
               <li>
                 <span>GPT-6 Luna</span><strong id="batch-luna-total"></strong>
                 <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-                  <rect id="batch-luna-bar" width="0" height="1" />
+                  <rect class="batch-chart-luna" id="batch-luna-bar" width="0" height="1" />
                 </svg>
               </li>
             </ul>
@@ -82,6 +82,39 @@
           <p class="demo-field__hint">
             Total time runs from the shared start to each model's last answer. It excludes sign-in and browser time.
           </p>
+          <section class="batch-cost" id="batch-cost" aria-labelledby="batch-cost-title" hidden>
+            <h3 id="batch-cost-title">Estimated batch cost (USD)</h3>
+            <figure class="batch-chart" id="batch-cost-chart" aria-labelledby="batch-cost-title" hidden>
+              <ul>
+                <li>
+                  <span>Microsoft-Decision-1.1</span><strong id="batch-decision-cost"></strong>
+                  <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+                    <rect id="batch-decision-cost-bar" width="0" height="1" />
+                  </svg>
+                  <span class="batch-chart-tokens" id="batch-decision-tokens"></span>
+                </li>
+                <li>
+                  <span>GPT-6 Luna</span><strong id="batch-luna-cost"></strong>
+                  <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+                    <rect class="batch-chart-luna" id="batch-luna-cost-bar" width="0" height="1" />
+                  </svg>
+                  <span class="batch-chart-tokens" id="batch-luna-tokens"></span>
+                </li>
+              </ul>
+            </figure>
+            <p class="model-latency" id="batch-cost-comparison" role="status"></p>
+            <details class="batch-pricing">
+              <summary>Pricing and assumptions</summary>
+              <p>Microsoft Foundry Global Standard list rates in USD per million tokens, checked
+                <time id="batch-pricing-date"></time>. Based on reported usage; excludes hosting, taxes, and discounts.</p>
+              <ul>
+                <li><a href="https://commandline.microsoft.com/microsoft-decision-model-ga/#pricing">Microsoft-Decision-1.1</a>:
+                  <span id="batch-decision-rates"></span></li>
+                <li><a href="https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/">GPT-6 Luna</a>:
+                  <span id="batch-luna-rates"></span></li>
+              </ul>
+            </details>
+          </section>
         </section>
 
         <div class="demo-workbench">

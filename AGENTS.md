@@ -4,6 +4,8 @@
 
 This repository contains demos of Azure services and AI features.
 
+- For a new demo, follow [create-demo](.agents/skills/create-demo/SKILL.md)
+  from the first runnable preview through the catalog entry.
 - Keep each demo in its own clearly named top-level folder.
 - Keep demo-specific code, configuration, documentation, and infrastructure
   within that demo's folder.
@@ -58,9 +60,9 @@ FOUNDRY_PROJECT_URL
 - Use Terraform whenever infrastructure is needed.
 - If deployment is needed, deploy to Azure Container Apps and follow the
   repository's [aca-web-publish skill](.agents/skills/aca-web-publish/SKILL.md).
-- The Terraform requirement also applies when following that skill: translate
-  its bundled Bicep infrastructure examples into Terraform while preserving
-  the skill's deployment and security requirements.
+- Use the skill's shared or dedicated Terraform example as the starting point.
+  Translate any Bicep-only pattern into Terraform while preserving its
+  deployment and security requirements.
 - Confirm the target subscription, resource group, and authorization before
   provisioning resources or deploying.
 

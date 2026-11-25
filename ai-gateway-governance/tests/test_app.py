@@ -6,13 +6,15 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from azure.core.exceptions import ClientAuthenticationError
 
 from app.audit import AuditTrail
 from app.auth import AuthConfig, OIDCAuthManager, SESSION_COOKIE_NAME
-from app.config import Settings
+from app.config import DATA_SCOPE, GATEWAY_SCOPE, Settings
 from app.main import create_app
 from app.prompts import LARGE_SYSTEM_PROMPT, SMALL_SYSTEM_PROMPT
 from app.service import SummarizerService, classify_block, estimate_cost, tier_for_model
+from scripts.configure_entra import GatewayRuntime, _configure_gateway_runtime
 
 
 APP_KEY = "app-secret-value-123"
@@ -20,8 +22,13 @@ BURST_KEY = "burst-secret-value-456"
 
 
 class FakeCredential:
+    def __init__(self, token="entra-token"):
+        self.token = token
+        self.scopes = []
+
     def get_token(self, *scopes):
-        return SimpleNamespace(token="entra-token", expires_on=9_999_999_999)
+        self.scopes.append(scopes)
+        return SimpleNamespace(token=self.token, expires_on=9_999_999_999)
 
 
 def settings(monkeypatch, **env) -> Settings:
@@ -29,6 +36,7 @@ def settings(monkeypatch, **env) -> Settings:
         "GATEWAY_ENDPOINT": "https://gw.example.com",
         "GATEWAY_APP_KEY": APP_KEY,
         "GATEWAY_BURST_KEY": BURST_KEY,
+        "GATEWAY_BURST_CLIENT_ID": "burst-client-id",
         "AUDIT_LOG_PATH": "",
         **env,
     }
@@ -57,7 +65,10 @@ def client_for(cfg: Settings, handler) -> tuple[TestClient, list[httpx.Request]]
         return handler(request)
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(record))
-    service = SummarizerService(cfg, AuditTrail(None), credential=FakeCredential(), http_client=http)
+    service = SummarizerService(
+        cfg, AuditTrail(None), credential=FakeCredential(), http_client=http,
+        burst_credential=FakeCredential("burst-entra-token"),
+    )
     return TestClient(create_app(cfg, service)), seen
 
 
@@ -88,7 +99,8 @@ def test_gateway_pass_keeps_large_model(monkeypatch):
     with client:
         result = client.post("/api/summarize", json={"text": "notes", "path": "gateway"}).json()
     assert str(seen[0].url) == "https://gw.example.com/default/models/openai/v1/chat/completions"
-    assert seen[0].headers["api-key"] == APP_KEY
+    assert seen[0].headers["authorization"] == "Bearer entra-token"
+    assert "api-key" not in seen[0].headers
     assert body_of(seen[0])["model"] == "summarizer-large"
     assert result["policy"] == "pass"
     assert result["fallback"] is False
@@ -201,7 +213,7 @@ def test_burst_rejects_after_limit_and_control_key_passes(monkeypatch):
     calls = {"burst": 0}
 
     def handler(request):
-        if request.headers["api-key"] == BURST_KEY:
+        if request.headers["authorization"] == "Bearer burst-entra-token":
             calls["burst"] += 1
             if calls["burst"] > 3:
                 return httpx.Response(429, json={"message": "Rate limit is exceeded."}, headers={"retry-after": "20"})
@@ -215,7 +227,7 @@ def test_burst_rejects_after_limit_and_control_key_passes(monkeypatch):
     assert result["accepted"] == 3
     assert result["rejected"] == 3
     assert result["control"]["httpStatus"] == 200
-    assert result["control"]["keyName"] == "summarizer-app"
+    assert result["control"]["identityName"] == "summarizer-app"
     codes = {r["error"]["code"] for r in result["requests"] if r["error"]}
     assert codes == {"request_rate_limited"}
 
@@ -229,11 +241,12 @@ def test_key_values_never_reach_audit_or_api(monkeypatch):
         dump = json.dumps(client.get("/api/audit").json()) + json.dumps(client.get("/api/config").json())
     assert APP_KEY not in dump
     assert BURST_KEY not in dump
+    assert "entra-token" not in dump
     assert "summarizer-app" in dump
 
 
 def test_gateway_not_configured(monkeypatch):
-    cfg = settings(monkeypatch, GATEWAY_APP_KEY="", GATEWAY_BURST_KEY="")
+    cfg = settings(monkeypatch, GATEWAY_ENDPOINT="", GATEWAY_BURST_CLIENT_ID="")
     client, seen = client_for(cfg, lambda r: httpx.Response(500))
     with client:
         response = client.post("/api/summarize", json={"text": "notes", "path": "gateway"})
@@ -242,6 +255,80 @@ def test_gateway_not_configured(monkeypatch):
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "gateway_not_configured"
     assert burst.status_code == 503
+
+
+def test_tokens_are_cached_separately_for_foundry_gateway_and_burst(monkeypatch):
+    cfg = settings(monkeypatch)
+    app_identity, burst_identity = FakeCredential(), FakeCredential("burst-token")
+    http = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json=completion("gpt-4.1"))
+    ))
+    service = SummarizerService(
+        cfg, AuditTrail(None), credential=app_identity, burst_credential=burst_identity, http_client=http,
+    )
+    with TestClient(create_app(cfg, service)) as client:
+        client.post("/api/summarize", json={"text": "notes", "path": "direct"})
+        client.post("/api/summarize", json={"text": "notes", "path": "gateway"})
+        client.post("/api/burst", json={"count": 6})
+    assert app_identity.scopes == [(DATA_SCOPE,), (GATEWAY_SCOPE,)]
+    assert burst_identity.scopes == [(GATEWAY_SCOPE,)]
+
+
+def test_managed_identity_failure_is_audited_without_sending_request(monkeypatch):
+    cfg = settings(monkeypatch)
+
+    class UnavailableIdentity:
+        def get_token(self, *scopes):
+            raise ClientAuthenticationError(message="Identity not available")
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: pytest.fail("No model request should be sent without a token")
+    ))
+    service = SummarizerService(
+        cfg, AuditTrail(None), credential=UnavailableIdentity(), burst_credential=FakeCredential(),
+        http_client=http,
+    )
+    with TestClient(create_app(cfg, service)) as client:
+        response = client.post("/api/summarize", json={"text": "notes", "path": "gateway"})
+        events = client.get("/api/audit").json()["events"]
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "authentication_error"
+    assert events[0]["gatewayDecision"] == "authentication_error"
+
+
+def test_gateway_cutover_updates_endpoint_and_identity_without_losing_reader_auth():
+    app_identity = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/app"
+    burst_identity = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/burst"
+    app = {
+        "identity": {"type": "UserAssigned", "userAssignedIdentities": {app_identity: {}}},
+        "properties": {
+            "configuration": {"secrets": [
+                {"name": "reader-auth", "value": "keep-reader-secret"},
+                {"name": "aigw-governance-demo-app-key", "value": APP_KEY},
+                {"name": "aigw-governance-demo-burst-key", "value": BURST_KEY},
+            ]},
+            "template": {"containers": [{"env": [
+                {"name": "ENTRA_CLIENT_SECRET", "secretRef": "reader-auth"},
+                {"name": "AUTH_ENABLED", "value": "true"},
+                {"name": "GATEWAY_ENDPOINT", "value": "https://old.example.com"},
+                {"name": "GATEWAY_APP_KEY", "secretRef": "aigw-governance-demo-app-key"},
+                {"name": "GATEWAY_APP_KEY_NAME", "value": "old-key"},
+            ]}]},
+        },
+    }
+    gateway = GatewayRuntime("https://new.example.com", "burst-client", burst_identity)
+    _configure_gateway_runtime(app, gateway)
+    _configure_gateway_runtime(app, gateway)
+    env = {item["name"]: item for item in app["properties"]["template"]["containers"][0]["env"]}
+    assert env["GATEWAY_ENDPOINT"]["value"] == "https://new.example.com"
+    assert env["GATEWAY_BURST_CLIENT_ID"]["value"] == "burst-client"
+    assert env["ENTRA_CLIENT_SECRET"]["secretRef"] == "reader-auth"
+    assert env["AUTH_ENABLED"]["value"] == "true"
+    assert not any(name.startswith("GATEWAY_APP_KEY") for name in env)
+    assert set(app["identity"]["userAssignedIdentities"]) == {app_identity, burst_identity}
+    assert app["properties"]["configuration"]["secrets"] == [
+        {"name": "reader-auth", "value": "keep-reader-secret"},
+    ]
 
 
 @pytest.mark.parametrize(

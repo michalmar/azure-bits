@@ -67,6 +67,14 @@ def decision_response(payload: dict, model: str) -> dict:
         for key in ("input_tokens", "output_tokens")
         if isinstance(usage, dict) and type(usage.get(key)) is int and usage[key] >= 0
     }
+    if model == "luna" and isinstance(usage, dict) and "input_tokens_details" in usage:
+        details = usage["input_tokens_details"]
+        keys = ("cached_tokens", "cache_write_tokens")
+        # Preserve the distinction between unreported counters and malformed telemetry.
+        tokens["input_tokens_details"] = {
+            key: value if type(value) is int and value >= 0 else None
+            for key, value in details.items() if key in keys
+        } if isinstance(details, dict) else None
     return {"choice": choice, "probabilities": probabilities, "usage": tokens or None}
 
 

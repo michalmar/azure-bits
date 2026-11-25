@@ -1,0 +1,24 @@
+name: Validate skill frontmatter
+
+on:
+  pull_request:
+    paths:
+      - '.agents/skills/*/SKILL.md'
+      - 'tests/skills/frontmatter.rb'
+      - '.github/workflows/skill-frontmatter.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.agents/skills/*/SKILL.md'
+      - 'tests/skills/frontmatter.rb'
+      - '.github/workflows/skill-frontmatter.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ruby tests/skills/frontmatter.rb

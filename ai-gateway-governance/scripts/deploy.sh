@@ -237,10 +237,14 @@ terraform_apply_foundation() {
       -target=azurerm_virtual_network.demo \
       -target=azurerm_subnet.apps \
       -target=azurerm_user_assigned_identity.demo \
+      -target=azurerm_user_assigned_identity.burst \
       -target=azurerm_container_registry.acr \
       -target=azurerm_role_assignment.acr_pull \
       -target=azurerm_role_assignment.foundry_openai_user \
       -target=azapi_resource.express_environment \
+      -target=azapi_resource.gateway_alias \
+      -target=azurerm_role_assignment.gateway_app \
+      -target=azurerm_role_assignment.gateway_burst \
       "${TF_COMMON_VARS[@]}"
   else
     tf_wrap plan -input=false -out="$PLAN_FILE" \
@@ -288,10 +292,12 @@ verify_managed_environment() {
 }
 
 verify_container_app() {
-  local app_id fqdn origin identity_id app_json
+  local app_id fqdn origin identity_id burst_identity_id gateway_endpoint app_json
   app_id="$(tf_wrap output -raw container_app_id)"
   fqdn="$(container_app_fqdn)"
   identity_id="$(tf_wrap output -raw identity_id)"
+  burst_identity_id="$(tf_wrap output -raw burst_identity_id)"
+  gateway_endpoint="$(tf_wrap output -raw gateway_endpoint)"
   origin="https://${fqdn}"
 
   app_json="$(az_wrap rest --method get \
@@ -303,7 +309,7 @@ app = json.load(sys.stdin)
 identity = app.get('identity', {})
 assert identity.get('type') == 'UserAssigned', identity
 bound = identity.get('userAssignedIdentities', {})
-assert {key.lower() for key in bound} == {'$identity_id'.lower()}, bound
+assert {key.lower() for key in bound} == {'$identity_id'.lower(), '$burst_identity_id'.lower()}, bound
 configuration = app['properties']['configuration']
 registries = configuration.get('registries', [])
 assert any(str(reg.get('identity', '')).lower() == '$identity_id'.lower() for reg in registries), registries
@@ -323,8 +329,9 @@ assert env_items.get('FOUNDRY_OPENAI_ENDPOINT', {}).get('value') == '$FOUNDRY_OP
 assert env_items.get('DIRECT_LARGE_DEPLOYMENT', {}).get('value') == 'gpt-6.1-sol', env_items
 assert env_items.get('GATEWAY_PRIMARY_MODEL', {}).get('value') == 'demo-swe/gpt-6-1-sol', env_items
 assert env_items.get('GATEWAY_FALLBACK_MODEL', {}).get('value') == 'demo-swe/gpt-6-luna', env_items
-assert env_items.get('GATEWAY_APP_KEY', {}).get('secretRef') == 'aigw-governance-demo-app-key', env_items
-assert env_items.get('GATEWAY_BURST_KEY', {}).get('secretRef') == 'aigw-governance-demo-burst-key', env_items
+assert env_items.get('GATEWAY_ENDPOINT', {}).get('value') == '$gateway_endpoint', env_items
+assert env_items.get('GATEWAY_BURST_CLIENT_ID', {}).get('value'), env_items
+assert 'GATEWAY_APP_KEY' not in env_items and 'GATEWAY_BURST_KEY' not in env_items, env_items
 "
 
   curl -fsS "$origin/healthz" >/dev/null
@@ -339,7 +346,7 @@ assert env_items.get('GATEWAY_BURST_KEY', {}).get('secretRef') == 'aigw-governan
 
 main() {
   check_subscription
-  for namespace in Microsoft.App Microsoft.ContainerRegistry Microsoft.ManagedIdentity Microsoft.Network Microsoft.Authorization Microsoft.CognitiveServices; do
+  for namespace in Microsoft.App Microsoft.ContainerRegistry Microsoft.ManagedIdentity Microsoft.Network Microsoft.Authorization Microsoft.CognitiveServices Microsoft.ApiManagement; do
     register_provider "$namespace"
   done
 
@@ -361,6 +368,9 @@ main() {
     --tenant-id "$TARGET_TENANT_ID"
     --container-image "$BUILT_IMAGE"
     --identity-client-id "$(tf_wrap output -raw identity_client_id)"
+    --gateway-endpoint "$(tf_wrap output -raw gateway_endpoint)"
+    --gateway-burst-client-id "$(tf_wrap output -raw burst_identity_client_id)"
+    --gateway-burst-identity-id "$(tf_wrap output -raw burst_identity_id)"
   )
   if [[ "$CONTAINER_APP_EXISTS" == "true" && "$CURRENT_AUTH_CONFIG_COMPLETE" == "true" && "$CURRENT_BOOTSTRAP_LOCKED" == "false" ]]; then
     configure_args+=(--image-only)

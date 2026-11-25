@@ -32,12 +32,6 @@ variable "direct_large_deployment" {
   description = "Name of the existing deployment called directly in the baseline."
 }
 
-variable "gateway_endpoint" {
-  type        = string
-  default     = "https://aigw-swe.swedencentral-01.ai.gateway.azure.com"
-  description = "HTTPS endpoint of the existing Azure API Management AI Gateway."
-}
-
 variable "gateway_primary_model" {
   type        = string
   default     = "demo-swe/gpt-6-1-sol"
@@ -50,16 +44,16 @@ variable "gateway_fallback_model" {
   description = "Fallback model alias configured on the AI Gateway."
 }
 
-variable "gateway_app_key_name" {
+variable "gateway_app_identity_name" {
   type        = string
   default     = "demo-azure-bits"
-  description = "Non-secret label for the application's primary AI Gateway runtime key."
+  description = "Label for the application's managed identity in the audit trail."
 }
 
-variable "gateway_burst_key_name" {
+variable "gateway_burst_identity_name" {
   type        = string
   default     = "demo-azure-bits-burst"
-  description = "Non-secret label for the rate-limit burst AI Gateway runtime key."
+  description = "Label for the independent burst managed identity in the audit trail."
 }
 
 variable "container_image" {

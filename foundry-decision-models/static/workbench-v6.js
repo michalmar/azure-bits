@@ -1,5 +1,6 @@
 import { compareLatency, modelLatency, routingAction } from "./policy.js";
 import { compareTotals, readResults, scoreBatch } from "./race-v4.js";
+import { estimateBatchCost, pricingDate, rates } from "./pricing-v1.js";
 
 const byId = (id) => document.getElementById(id);
 const form = byId("compare-form");
@@ -18,6 +19,11 @@ const modelNames = { decision: "Microsoft-Decision-1.1", luna: "GPT-6 Luna" };
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 });
 const milliseconds = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const seconds = new Intl.NumberFormat(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const tokenCount = new Intl.NumberFormat();
+const usd = new Intl.NumberFormat(undefined, {
+  style: "currency", currency: "USD", currencyDisplay: "narrowSymbol",
+  minimumFractionDigits: 2, maximumFractionDigits: 9,
+});
 let config;
 let comparison;
 let running = false;
@@ -27,6 +33,7 @@ const queueName = (queue) => queue[0].toUpperCase() + queue.slice(1);
 const groundTruth = (queue) => queue ? queueName(queue) : "No single correct queue";
 const ms = (value) => `${milliseconds.format(value)} ms`;
 const elapsed = (value) => value < 1000 ? ms(value) : `${seconds.format(value / 1000)} s`;
+const cost = (nanoUsd) => usd.format(nanoUsd / 1e9);
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -95,7 +102,42 @@ function correctness(choice, truth) {
   return label;
 }
 
-function renderBatch(state = "idle") {
+function renderBatchCost(state, streamComplete) {
+  const panel = byId("batch-cost");
+  panel.hidden = config.mode !== "live" || state !== "finished";
+  if (panel.hidden) return;
+
+  const estimates = models.map((model) =>
+    streamComplete ? estimateBatchCost(config.examples, batchResults, model) : null);
+  const [decision, luna] = estimates;
+  const chart = byId("batch-cost-chart");
+  const summary = byId("batch-cost-comparison");
+  chart.hidden = !decision || !luna;
+  if (chart.hidden) {
+    summary.textContent = streamComplete
+      ? "Cost comparison unavailable. Both models must return a decision and report the required token counts for every ticket."
+      : "Cost comparison unavailable because the batch did not finish.";
+    return;
+  }
+  const max = Math.max(decision.nanoUsd, luna.nanoUsd);
+  for (const [index, model] of models.entries()) {
+    const { input, output, cached, written, nanoUsd } = estimates[index];
+    const outputText = output === null ? "output not fully reported (free)" : `${tokenCount.format(output)} output`;
+    const tokens = [`${tokenCount.format(input)} input`, outputText];
+    if (cached) tokens.push(`${tokenCount.format(cached)} cached reads`);
+    if (written) tokens.push(`${tokenCount.format(written)} cache writes`);
+    byId(`batch-${model}-tokens`).textContent = `Tokens: ${tokens.join(" · ")}`;
+    byId(`batch-${model}-cost`).textContent = cost(nanoUsd);
+    byId(`batch-${model}-cost-bar`).setAttribute("width", max ? 100 * nanoUsd / max : 0);
+  }
+  const difference = Math.abs(decision.nanoUsd - luna.nanoUsd);
+  const cheaper = decision.nanoUsd < luna.nanoUsd ? "decision" : "luna";
+  summary.textContent = difference
+    ? `${modelNames[cheaper]} cost ${cost(difference)} less (${percent.format(difference / max)} lower estimated cost).`
+    : "Both models had the same estimated cost.";
+}
+
+function renderBatch(state = "idle", streamComplete = false) {
   const nextTicket = Object.fromEntries(models.map((model) =>
     [model, Object.keys(config.examples).find((id) => !batchResults[id]?.[model])]));
   for (const [id, example] of Object.entries(config.examples)) {
@@ -126,6 +168,7 @@ function renderBatch(state = "idle") {
   const chart = byId("batch-time-chart");
   comparison.hidden = true;
   chart.hidden = true;
+  renderBatchCost(state, streamComplete);
   if (summary.hidden) return;
   const scores = Object.fromEntries(models.map((model) => [model, scoreBatch(config.examples, batchResults, model)]));
   const totals = { decision: scores.decision.total, luna: scores.luna.total };
@@ -172,7 +215,7 @@ function setupBatch() {
   batchButton.textContent = config.mode === "live" ? `Run all ${count} tickets` : `Show all ${count} sample tickets`;
   byId("batch-note").textContent = config.mode === "live"
     ? "Both models run in parallel, one ticket at a time per model. Each advances without waiting for the other."
-    : "Illustrative answers only. The offline preview does not report latency.";
+    : "Illustrative answers only. The offline preview does not report latency, token usage, or cost.";
   renderBatch();
 }
 
@@ -221,6 +264,7 @@ batchButton.addEventListener("click", async () => {
   renderBatch("running");
   const total = ids.length * models.length;
   let received = 0;
+  let streamComplete = false;
   batchStatus.textContent = `Running ${ids.length} tickets in order for each model…`;
   try {
     const succeeded = await runModels({ suite: "examples" }, ids, (id, model, result) => {
@@ -228,11 +272,12 @@ batchButton.addEventListener("click", async () => {
       renderBatch("running");
       batchStatus.textContent = `${++received} of ${total} model responses received…`;
     });
+    streamComplete = true;
     batchStatus.textContent = `${succeeded} of ${total} model responses returned a decision.`;
   } catch (error) {
     batchStatus.textContent = `${error.message} Any results received are shown below.`;
   } finally {
-    renderBatch("finished");
+    renderBatch("finished", streamComplete);
     setRunning(false);
   }
 });
@@ -323,6 +368,10 @@ async function loadConfig() {
     for (const [key, description] of Object.entries(config.routes)) {
       byId("routes").append(node("dt", queueName(key)), node("dd", description));
     }
+    byId("batch-pricing-date").dateTime = pricingDate;
+    byId("batch-pricing-date").textContent = pricingDate;
+    byId("batch-decision-rates").textContent = `${usd.format(rates.decision.input)} input; output is free.`;
+    byId("batch-luna-rates").textContent = `${usd.format(rates.luna.input)} input, ${usd.format(rates.luna.cached)} cached reads, ${usd.format(rates.luna.write)} cache writes, ${usd.format(rates.luna.output)} output (short context).`;
     setupBatch();
     setRunning(false);
     selectScenario();

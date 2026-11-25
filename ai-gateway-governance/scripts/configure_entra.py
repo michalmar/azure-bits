@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import os
 import secrets
 import sys
 import time
@@ -29,6 +28,48 @@ SESSION_SECRET_LABEL = "aigw-governance-demo-session"
 GATEWAY_APP_KEY_SECRET_LABEL = "aigw-governance-demo-app-key"
 GATEWAY_BURST_KEY_SECRET_LABEL = "aigw-governance-demo-burst-key"
 MAX_RETRIES = 3
+
+
+@dataclass(frozen=True)
+class GatewayRuntime:
+    endpoint: str
+    burst_client_id: str
+    burst_identity_id: str
+    primary_model: str = "demo-swe/gpt-6-1-sol"
+    fallback_model: str = "demo-swe/gpt-6-luna"
+    app_identity_name: str = "demo-azure-bits"
+    burst_identity_name: str = "demo-azure-bits-burst"
+
+
+def _configure_gateway_runtime(app: dict[str, Any], gateway: GatewayRuntime) -> None:
+    endpoint = urlsplit(gateway.endpoint)
+    if endpoint.scheme != "https" or not endpoint.hostname or endpoint.path not in ("", "/"):
+        raise RuntimeError("gateway endpoint must be an HTTPS origin")
+    if not gateway.burst_client_id or "/providers/Microsoft.ManagedIdentity/userAssignedIdentities/" not in gateway.burst_identity_id:
+        raise RuntimeError("gateway burst managed identity must be configured")
+    identity = app["identity"]
+    if identity.get("type") != "UserAssigned":
+        raise RuntimeError("Container Apps Express requires user-assigned managed identities")
+    identity.setdefault("userAssignedIdentities", {})[gateway.burst_identity_id] = {}
+    container = app["properties"]["template"]["containers"][0]
+    legacy_names = {"GATEWAY_APP_KEY", "GATEWAY_BURST_KEY", "GATEWAY_APP_KEY_NAME", "GATEWAY_BURST_KEY_NAME"}
+    env = {item["name"]: item for item in container.get("env", []) if item["name"] not in legacy_names}
+    values = {
+        "GATEWAY_ENDPOINT": gateway.endpoint.rstrip("/"),
+        "GATEWAY_BURST_CLIENT_ID": gateway.burst_client_id,
+        "GATEWAY_PRIMARY_MODEL": gateway.primary_model,
+        "GATEWAY_FALLBACK_MODEL": gateway.fallback_model,
+        "GATEWAY_BURST_MODEL": "",
+        "GATEWAY_APP_IDENTITY_NAME": gateway.app_identity_name,
+        "GATEWAY_BURST_IDENTITY_NAME": gateway.burst_identity_name,
+    }
+    env.update({name: {"name": name, "value": value} for name, value in values.items()})
+    container["env"] = [env[name] for name in sorted(env)]
+    configuration = app["properties"]["configuration"]
+    configuration["secrets"] = [
+        item for item in configuration.get("secrets", [])
+        if item.get("name") not in {GATEWAY_APP_KEY_SECRET_LABEL, GATEWAY_BURST_KEY_SECRET_LABEL}
+    ]
 
 
 class PreconditionFailed(RuntimeError):
@@ -379,8 +420,7 @@ def _update_container_app(
     secret_value: str | None,
     snapshot: dict[str, Any],
     session_secret_value: str | None = None,
-    gateway_app_key_value: str | None = None,
-    gateway_burst_key_value: str | None = None,
+    gateway: GatewayRuntime,
     container_image: str | None = None,
 ) -> dict[str, Any]:
     preserved_secret_values = _snapshot_secret_values(snapshot)
@@ -429,25 +469,9 @@ def _update_container_app(
         ]
         secrets_list = _upsert_secret(secrets_list, secret_name, secret_value)
         secrets_list = _upsert_secret(secrets_list, SESSION_SECRET_LABEL, session_secret_value)
-        secrets_list = _upsert_secret(secrets_list, GATEWAY_APP_KEY_SECRET_LABEL, gateway_app_key_value)
-        secrets_list = _upsert_secret(secrets_list, GATEWAY_BURST_KEY_SECRET_LABEL, gateway_burst_key_value)
-
-        known_secret_names = {
-            item.get("name") for item in secrets_list if isinstance(item, dict)
-        }
-        if GATEWAY_APP_KEY_SECRET_LABEL in known_secret_names:
-            by_name["GATEWAY_APP_KEY"] = {
-                "name": "GATEWAY_APP_KEY",
-                "secretRef": GATEWAY_APP_KEY_SECRET_LABEL,
-            }
-        if GATEWAY_BURST_KEY_SECRET_LABEL in known_secret_names:
-            by_name["GATEWAY_BURST_KEY"] = {
-                "name": "GATEWAY_BURST_KEY",
-                "secretRef": GATEWAY_BURST_KEY_SECRET_LABEL,
-            }
-
         containers[0]["env"] = [by_name[key] for key in sorted(by_name)]
         configuration["secrets"] = secrets_list
+        _configure_gateway_runtime(current, gateway)
         body = {
             "location": current["location"],
             "tags": current.get("tags", {}),
@@ -477,8 +501,7 @@ def _update_container_image(
     *,
     container_image: str,
     snapshot: dict[str, Any],
-    gateway_app_key_value: str | None = None,
-    gateway_burst_key_value: str | None = None,
+    gateway: GatewayRuntime,
 ) -> dict[str, Any]:
     preserved_secret_values = _snapshot_secret_values(snapshot)
     for _ in range(MAX_RETRIES):
@@ -488,11 +511,7 @@ def _update_container_image(
         if not containers:
             raise RuntimeError("container app has no containers")
         containers[0]["image"] = container_image
-        configuration = current["properties"]["configuration"]
-        secrets_list = list(configuration.get("secrets", []) or [])
-        secrets_list = _upsert_secret(secrets_list, GATEWAY_APP_KEY_SECRET_LABEL, gateway_app_key_value)
-        secrets_list = _upsert_secret(secrets_list, GATEWAY_BURST_KEY_SECRET_LABEL, gateway_burst_key_value)
-        configuration["secrets"] = secrets_list
+        _configure_gateway_runtime(current, gateway)
         try:
             return _apply_container_app_snapshot(current)
         except PreconditionFailed:
@@ -579,6 +598,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--container-image")
     parser.add_argument("--image-only", action="store_true")
     parser.add_argument("--rotate-client-secret", action="store_true")
+    parser.add_argument("--gateway-endpoint", required=True)
+    parser.add_argument("--gateway-burst-client-id", required=True)
+    parser.add_argument("--gateway-burst-identity-id", required=True)
+    parser.add_argument("--gateway-primary-model", default="demo-swe/gpt-6-1-sol")
+    parser.add_argument("--gateway-fallback-model", default="demo-swe/gpt-6-luna")
+    parser.add_argument("--gateway-app-identity-name", default="demo-azure-bits")
+    parser.add_argument("--gateway-burst-identity-name", default="demo-azure-bits-burst")
     return parser.parse_args(argv)
 
 
@@ -603,8 +629,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.resource_group and f"/resourceGroups/{args.resource_group}/" not in app_id:
         raise RuntimeError("container app resource ID does not match the expected resource group")
 
-    gateway_app_key_value = os.environ.get("GATEWAY_APP_KEY", "").strip() or None
-    gateway_burst_key_value = os.environ.get("GATEWAY_BURST_KEY", "").strip() or None
+    gateway = GatewayRuntime(
+        endpoint=args.gateway_endpoint,
+        burst_client_id=args.gateway_burst_client_id,
+        burst_identity_id=args.gateway_burst_identity_id,
+        primary_model=args.gateway_primary_model,
+        fallback_model=args.gateway_fallback_model,
+        app_identity_name=args.gateway_app_identity_name,
+        burst_identity_name=args.gateway_burst_identity_name,
+    )
 
     if args.image_only:
         if not args.container_image:
@@ -619,8 +652,7 @@ def main(argv: list[str] | None = None) -> int:
                 app_id,
                 container_image=args.container_image,
                 snapshot=previous_app,
-                gateway_app_key_value=gateway_app_key_value,
-                gateway_burst_key_value=gateway_burst_key_value,
+                gateway=gateway,
             )
             wait_for_container_app_provisioning(app_id)
             stop_start_container_app(app_id)
@@ -693,8 +725,7 @@ def main(argv: list[str] | None = None) -> int:
             secret_name=secret_name,
             secret_value=secret_value,
             session_secret_value=session_secret_value,
-            gateway_app_key_value=gateway_app_key_value,
-            gateway_burst_key_value=gateway_burst_key_value,
+            gateway=gateway,
             container_image=args.container_image,
             snapshot=previous_app,
         )

@@ -12,10 +12,12 @@ import uuid
 
 import anyio
 import httpx
-from azure.identity import AzureCliCredential, ManagedIdentityCredential
+from azure.core.credentials import TokenCredential
+from azure.core.exceptions import ClientAuthenticationError
+from azure.identity import ManagedIdentityCredential
 
 from .audit import AuditTrail
-from .config import DATA_SCOPE, Profile, Settings
+from .config import DATA_SCOPE, GATEWAY_SCOPE, Profile, Settings
 from .prompts import BURST_PROBE_PROMPT, PROMPT_PROFILES
 
 
@@ -140,36 +142,46 @@ class SummarizerService:
         self,
         settings: Settings,
         audit: AuditTrail,
-        credential: object | None = None,
+        credential: TokenCredential | None = None,
         http_client: httpx.AsyncClient | None = None,
+        burst_credential: TokenCredential | None = None,
     ) -> None:
         self.settings = settings
         self.audit = audit
-        self.credential = credential or self._credential()
+        self._owned_credentials: list[ManagedIdentityCredential] = []
+        self.credential = credential or self._credential(os.getenv("AZURE_CLIENT_ID") or None)
+        self.burst_credential = burst_credential or (
+            self._credential(settings.gateway_burst_client_id)
+            if settings.gateway_burst_client_id else self.credential
+        )
         self.http = http_client or httpx.AsyncClient(
             timeout=httpx.Timeout(settings.request_timeout_seconds),
             limits=httpx.Limits(max_connections=32, max_keepalive_connections=8),
         )
         self._owns_http = http_client is None
-        self._token: tuple[str, float] | None = None
+        self._tokens: dict[tuple[str, bool], tuple[str, float]] = {}
         self._token_lock = asyncio.Lock()
 
-    @staticmethod
-    def _credential() -> object:
-        if os.getenv("APP_ENV", "development").lower() == "production":
-            return ManagedIdentityCredential(client_id=os.getenv("AZURE_CLIENT_ID") or None)
-        return AzureCliCredential()
+    def _credential(self, client_id: str | None) -> ManagedIdentityCredential:
+        credential = ManagedIdentityCredential(client_id=client_id)
+        self._owned_credentials.append(credential)
+        return credential
 
     async def close(self) -> None:
         if self._owns_http:
             await self.http.aclose()
+        for credential in self._owned_credentials:
+            await anyio.to_thread.run_sync(credential.close)
 
-    async def _entra_token(self) -> str:
+    async def _entra_token(self, scope: str, *, burst: bool = False) -> str:
         async with self._token_lock:
-            if self._token and self._token[1] - 300 > time.time():
-                return self._token[0]
-            token = await anyio.to_thread.run_sync(self.credential.get_token, DATA_SCOPE)
-            self._token = (token.token, float(token.expires_on))
+            key = (scope, burst)
+            cached = self._tokens.get(key)
+            if cached and cached[1] - 300 > time.time():
+                return cached[0]
+            credential = self.burst_credential if burst else self.credential
+            token = await anyio.to_thread.run_sync(credential.get_token, scope)
+            self._tokens[key] = (token.token, float(token.expires_on))
             return token.token
 
     # ------------------------------------------------------------------ calls
@@ -183,8 +195,8 @@ class SummarizerService:
         profile: Profile,
         model: str,
         text: str,
-        key_name: str | None,
-        api_key: str | None,
+        identity_name: str | None,
+        burst_identity: bool = False,
         system_prompt: str | None = None,
         max_tokens: int | None = None,
         purpose: str = "summarize",
@@ -203,20 +215,22 @@ class SummarizerService:
         correlation_id = f"{run_id}-{seq}"
         headers = {"content-type": "application/json", "x-correlation-id": correlation_id}
         auth_ms = 0.0
-        if path == "direct":
-            url = f"{self.settings.foundry_endpoint}/openai/v1/chat/completions"
-            auth_started = time.perf_counter()
-            headers["authorization"] = f"Bearer {await self._entra_token()}"
-            auth_ms = (time.perf_counter() - auth_started) * 1000
-        else:
-            url = f"{self.settings.gateway_endpoint}/default/models/openai/v1/chat/completions"
-            headers["api-key"] = api_key or ""
+        url = (
+            f"{self.settings.foundry_endpoint}/openai/v1/chat/completions" if path == "direct"
+            else f"{self.settings.gateway_endpoint}/default/models/openai/v1/chat/completions"
+        )
 
         status: int | None = None
         response_headers: dict[str, str] = {}
         payload: Any = None
+        auth_failed = False
         started = time.perf_counter()
         try:
+            auth_started = time.perf_counter()
+            scope = DATA_SCOPE if path == "direct" else GATEWAY_SCOPE
+            headers["authorization"] = f"Bearer {await self._entra_token(scope, burst=burst_identity)}"
+            auth_ms = (time.perf_counter() - auth_started) * 1000
+            started = time.perf_counter()
             response = await self.http.post(url, headers=headers, json=body)
             status = response.status_code
             response_headers = {
@@ -226,6 +240,10 @@ class SummarizerService:
                 payload = response.json()
             except ValueError:
                 payload = response.text[:2000]
+        except ClientAuthenticationError:
+            logger.exception("Managed identity token acquisition failed for %s", path)
+            payload = {"message": "Managed identity authentication failed. Check identity configuration and access."}
+            auth_failed = True
         except httpx.HTTPError as exc:
             payload = f"{type(exc).__name__}: {exc}"
         latency_ms = round((time.perf_counter() - started) * 1000, 1)
@@ -243,7 +261,9 @@ class SummarizerService:
             if choices and isinstance(choices[0], dict):
                 content = (choices[0].get("message") or {}).get("content") or ""
 
-        if path == "direct":
+        if auth_failed:
+            decision = "authentication_error"
+        elif path == "direct":
             decision = "not_applicable" if ok else "backend_error"
         elif ok:
             decision = "pass" if served_tier in (None, profile.tier) else "rerouted"
@@ -258,7 +278,7 @@ class SummarizerService:
             "path": path,
             "endpointHost": urlsplit(url).netloc,
             "operation": "chat.completions",
-            "keyName": key_name if path == "gateway" else "entra-id (no gateway)",
+            "identityName": identity_name if path == "gateway" else "entra-id (no gateway)",
             "requestedModel": model,
             "requestedTier": profile.tier,
             "promptProfile": PROMPT_PROFILES[profile.tier]["name"] if purpose == "summarize" else "probe",
@@ -292,19 +312,19 @@ class SummarizerService:
         if path == "direct":
             first = await self._call(
                 run_id=run_id, seq=1, path="direct", profile=large,
-                model=self.settings.direct_large_deployment, text=text, key_name=None, api_key=None,
+                model=self.settings.direct_large_deployment, text=text, identity_name=None,
             )
             return self._result(run_id, path, [first], final=first, policy="none (no gateway)",
                                 action="none", decided_by="none")
 
         if not self.settings.gateway_configured:
             return self._error_result(run_id, path, "gateway_not_configured", None,
-                                      "Set GATEWAY_ENDPOINT and GATEWAY_APP_KEY to call the AI Gateway.", [])
+                                      "Set GATEWAY_ENDPOINT and grant the app identity AI Gateway Models User.", [])
 
         first = await self._call(
             run_id=run_id, seq=1, path="gateway", profile=large,
             model=self.settings.gateway_primary_model, text=text,
-            key_name=self.settings.gateway_app_key_name, api_key=self.settings.gateway_app_key,
+            identity_name=self.settings.gateway_app_identity_name,
         )
         decision = first["event"]["gatewayDecision"]
         if first["ok"]:
@@ -318,7 +338,7 @@ class SummarizerService:
             second = await self._call(
                 run_id=run_id, seq=2, path="gateway", profile=small,
                 model=self.settings.gateway_fallback_model, text=text,
-                key_name=self.settings.gateway_app_key_name, api_key=self.settings.gateway_app_key,
+                identity_name=self.settings.gateway_app_identity_name,
             )
             if second["ok"]:
                 return self._result(run_id, path, [first, second], final=second, policy=decision,
@@ -392,35 +412,36 @@ class SummarizerService:
 
     async def burst(self, count: int) -> dict[str, Any]:
         run_id = "burst-" + uuid.uuid4().hex[:8]
-        if not self.settings.burst_key_configured:
+        if not self.settings.burst_identity_configured:
             return {"runId": run_id, "error": error_envelope(
-                "gateway_not_configured", None, "Set GATEWAY_BURST_KEY to run the rate-limit test.", None, None)}
+                "gateway_not_configured", None, "Set GATEWAY_BURST_CLIENT_ID to run the rate-limit test.", None, None)}
         model = self.settings.burst_model
         profile = self.settings.small if model == self.settings.gateway_fallback_model else self.settings.large
 
-        async def probe(seq: int, key_name: str, key: str):
+        async def probe(seq: int, identity_name: str, *, burst_identity: bool = False):
             return await self._call(
                 run_id=run_id, seq=seq, path="gateway", profile=profile,
                 model=model, text=BURST_PROBE_PROMPT,
-                key_name=key_name, api_key=key, system_prompt="Odpovídej co nejstručněji.",
+                identity_name=identity_name, burst_identity=burst_identity,
+                system_prompt="Odpovídej co nejstručněji.",
                 max_tokens=BURST_MAX_TOKENS, purpose="burst",
             )
 
         started = time.perf_counter()
         calls = await asyncio.gather(*[
-            probe(i + 1, self.settings.gateway_burst_key_name, self.settings.gateway_burst_key)
+            probe(i + 1, self.settings.gateway_burst_identity_name, burst_identity=True)
             for i in range(count)
         ])
         control = None
-        if self.settings.gateway_app_key:
-            control = await probe(count + 1, self.settings.gateway_app_key_name, self.settings.gateway_app_key)
+        if self.settings.gateway_configured:
+            control = await probe(count + 1, self.settings.gateway_app_identity_name)
 
         def row(call):
             e = call["event"]
             code = e["gatewayDecision"]
             return {
                 "id": e["id"],
-                "keyName": e["keyName"],
+                "identityName": e["identityName"],
                 "httpStatus": e["httpStatus"],
                 "decision": code,
                 "latencyMs": e["latencyMs"],
@@ -432,7 +453,7 @@ class SummarizerService:
         rows = [row(c) for c in calls]
         return {
             "runId": run_id,
-            "keyName": self.settings.gateway_burst_key_name,
+            "identityName": self.settings.gateway_burst_identity_name,
             "model": model,
             "wallClockMs": round((time.perf_counter() - started) * 1000, 1),
             "accepted": sum(1 for r in rows if r["httpStatus"] and r["httpStatus"] < 300),
