@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azure demo manager</title>
+  <link rel="icon" href="favicon.ico">
+  <script nonce="NONCE_PLACEHOLDER">
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("scoutTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">AZURE BITS / TERRAFORM</p><h1>Demo manager</h1></div>
+      <button id="refresh" type="button">Ověřit Azure</button>
+    </header>
+    <p class="intro">Dema na jednom místě. Nejdřív plán, potom vaše potvrzení, nakonec asynchronní apply nebo destroy.</p>
+    <p class="notice">Destroy maže prostředky i data. Terraform neobnovuje image, publikovaný obsah ani nastavení přihlášení mimo IaC. Sdílené závislosti ověřujeme podle dostupných lokálních stavů.</p>
+    <div id="error" class="error" role="alert" hidden></div>
+    <div class="toolbar">
+      <label class="search"><span class="sr-only">Hledat demo</span><input id="search" type="search" placeholder="Hledat demo…"></label>
+      <span id="count" aria-live="polite">Načítání…</span>
+    </div>
+    <section id="demos" aria-label="Dostupná dema"></section>
+    <section class="jobs-section" aria-label="Terraform operace">
+      <h2>Operace <span id="job-count"></span></h2>
+      <p class="muted">Úlohy běží lokálně i po zavření canvasu či reloadu rozšíření. Počítač musí zůstat spuštěný. Nic se automaticky neopakuje.</p>
+      <div id="jobs"></div>
+    </section>
+  </main>
+  <dialog id="configure">
+    <form id="plan-form">
+      <h2 id="configure-title">Terraform plán</h2>
+      <p id="configure-hint" class="notice"></p>
+      <label>Subscription ID<input id="subscription" required autocomplete="off"></label>
+      <label>Resource group<input id="resource-group" required autocomplete="off"></label>
+      <label>Volitelný soubor vstupů<select id="var-file"></select></label>
+      <p class="muted">terraform.tfvars a *.auto.tfvars Terraform načítá automaticky. Vstupy nejsou uložené v Git repozitáři; zůstávají v soukromých lokálních artefaktech.</p>
+      <label>Další Terraform proměnné (JSON)<textarea id="variables" rows="9" spellcheck="false">{}</textarea></label>
+      <p id="variable-hint" class="muted"></p>
+      <p class="muted">Bez hesel, klíčů a tokenů. Použijte managed identity a odkazy do Key Vault. Subscription a RG se vždy přebírají z potvrzeného cíle výše.</p>
+      <div id="form-error" class="error" role="alert" hidden></div>
+      <footer><button type="button" id="close-configure">Zpět</button><button type="submit" class="primary">Vytvořit plán</button></footer>
+    </form>
+  </dialog>
+  <dialog id="review">
+    <form id="approve-form">
+      <h2>Potvrdit Terraform změny</h2>
+      <p id="review-target"></p>
+      <p class="notice">Vznikají náklady; destroy nevratně smaže spravované prostředky a jejich data. Změny rolí mohou zasahovat do sdíleného Foundry. Externí závislosti nemusí být v tomto checkoutu viditelné.</p>
+      <div id="review-changes"></div>
+      <p>Canvas ukazuje souhrn prostředků, nikoli úplný diff atributů. Před potvrzením přečtěte úplný Terraform plán v soukromém lokálním logu:</p>
+      <code id="review-log"></code>
+      <p>Potvrzujete přesně tento uložený plán. Platí 30 minut a jen pokud se nezmění konfigurace ani lokální stav.</p>
+      <label class="check"><input id="authorized" type="checkbox" required> Mám oprávnění pro tento subscription, resource group, náklady a změny rolí. Zkontroloval(a) jsem zálohy, sdílené závislosti a plán níže.</label>
+      <label>Opište přesný potvrzovací text<code id="expected-phrase"></code><input id="phrase" autocomplete="off" required></label>
+      <div id="review-error" class="error" role="alert" hidden></div>
+      <footer><button type="button" id="close-review">Zpět</button><button type="submit" class="danger">Spustit schválený plán</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>

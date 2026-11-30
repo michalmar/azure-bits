@@ -1,0 +1,113 @@
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:root { --status-bar-color: var(--cp-bg); }
+body { margin: 0; background: var(--cp-bg); color: var(--cp-text); font: 14px/1.5 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; }
+main { max-width: 1100px; margin: auto; padding: 28px 24px; }
+header, .toolbar, .card-top, .actions, footer { display: flex; align-items: center; gap: 12px; }
+header, .toolbar, .card-top { justify-content: space-between; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -.5px; }
+h2 { font-size: 18px; margin: 0 0 12px; }
+h3 { font-size: 16px; margin: 0; }
+p { margin: 8px 0 16px; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: var(--cp-accent); margin: 0 0 4px; }
+.intro { color: var(--cp-text-muted); margin-top: 16px; }
+.notice { border: 1px solid var(--cp-border); background: var(--cp-surface-soft); padding: 12px 16px; border-radius: 10px; font-size: 12px; }
+button, input, select, textarea { font: inherit; border: 1px solid var(--cp-border); border-radius: 10px; }
+button, a.button { color: var(--cp-text); background: var(--cp-surface); padding: 8px 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+button:hover { border-color: var(--cp-border-strong); background: var(--cp-surface-soft); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.primary { background: var(--cp-accent); border-color: var(--cp-accent); color: var(--cp-accent-fg); }
+.primary:hover { background: var(--cp-accent-hover); }
+.danger { color: var(--cp-danger); }
+a { color: var(--cp-link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+input, select, textarea { background: var(--cp-surface); color: var(--cp-text); padding: 10px 12px; width: 100%; }
+textarea, code { font: 12px/1.6 Consolas, "Courier New", Courier, monospace; }
+textarea { resize: vertical; }
+label { display: block; font-size: 12px; font-weight: 600; margin: 16px 0; }
+label input, label select, label textarea { display: block; margin-top: 6px; font-weight: 400; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 3px; }
+.toolbar { margin: 24px 0 16px; }
+.search { flex: 1; margin: 0; max-width: 440px; }
+.search input { margin: 0; }
+#count, .muted, .meta { color: var(--cp-text-muted); font-size: 12px; }
+#demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.card, .job { background: var(--cp-surface); border: 1px solid var(--cp-border); border-radius: 16px; padding: 20px; min-width: 0; }
+.card { display: flex; flex-direction: column; gap: 12px; }
+.card p { font-size: 12px; color: var(--cp-text-muted); margin: 0; }
+.card .description { max-height: 72px; overflow: auto; }
+.card .actions { margin-top: auto; flex-wrap: wrap; font-size: 12px; }
+.badge { display: inline-block; border: 1px solid var(--cp-border); border-radius: 10px; padding: 3px 8px; font-size: 11px; background: var(--cp-surface-soft); }
+.success { color: var(--cp-success); }
+.warning { color: var(--cp-warning); }
+.error { color: var(--cp-danger); background: var(--cp-surface-soft); padding: 12px; border-radius: 10px; margin: 12px 0; overflow-wrap: anywhere; }
+.jobs-section { margin-top: 32px; }
+#jobs { display: grid; gap: 12px; }
+.job p { margin: 8px 0; }
+.job code { overflow-wrap: anywhere; }
+details { margin-top: 12px; }
+summary { cursor: pointer; }
+.changes { max-height: 280px; overflow: auto; margin: 12px 0; }
+.change { border-bottom: 1px solid var(--cp-border); padding: 8px 0; overflow-wrap: anywhere; }
+.change code { display: block; }
+.change small { color: var(--cp-text-muted); display: block; }
+dialog { color: var(--cp-text); background: var(--cp-surface); border: 1px solid var(--cp-border); border-radius: 16px; padding: 24px; width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+dialog::backdrop { background: var(--cp-overlay); }
+footer { justify-content: flex-end; margin-top: 20px; }
+.check { display: flex; align-items: flex-start; gap: 12px; }
+.check input { width: auto; flex-shrink: 0; }
+#expected-phrase { display: block; user-select: all; overflow-wrap: anywhere; padding: 12px; background: var(--cp-surface-soft); margin: 8px 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+@media (max-width: 480px) { main { padding: 20px 16px; } header { align-items: flex-start; } h1 { font-size: 24px; } .card { padding: 16px; } }

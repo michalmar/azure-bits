@@ -41,7 +41,40 @@ group, dependent Azure resources, expected costs, and authorization to create
 resources or role assignments. Follow the linked demo README for the exact
 prerequisites and commands.
 
+## Shared Terraform provider cache
+
+Each demo keeps its own Terraform configuration and state, but provider binaries
+can share a local cache instead of occupying hundreds of megabytes per demo.
+Create the cache once:
+
+```bash
+mkdir -p "$HOME/.terraform.d/plugin-cache"
+```
+
+Add this setting to `~/.terraformrc` (preserve any existing settings):
+
+```hcl
+plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"
+```
+
+Subsequent `terraform init` commands reuse matching provider versions from this
+cache and use symbolic links where supported. Existing local provider copies
+are not migrated automatically. After removing only a demo's
+`infra/.terraform/providers` directory, run `terraform init` in that demo's
+`infra` directory before the next Terraform operation; initialization does not
+deploy Azure resources. Keep `terraform.tfstate`, its backups,
+`.terraform.lock.hcl`, and the rest of `.terraform` intact.
+
+Run initializations sequentially when using the same cache: concurrent cache
+writes are not guaranteed safe. Different provider versions remain separate,
+and Terraform does not automatically remove old cached versions.
+
 ## Repository conventions
+
+The project also includes an [Azure demo manager canvas](.github/extensions/azure-demo-manager/)
+for the demo catalog, read-only Azure inventory, and asynchronous Terraform
+plan/apply/destroy with explicit target approval. Terraform lifecycle operations
+do not replace each demo's image, authentication, content-publishing or seeding steps.
 
 - Start a demo with [`/create-demo`](.agents/skills/create-demo/SKILL.md), for
   example: `/create-demo Compare two deployed models on fictional support tickets; local preview first.`

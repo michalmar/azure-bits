@@ -1,89 +1,119 @@
-// Extension: azure-demo-manager
-// A custom Copilot CLI extension.
-//
-// This single-file skeleton is a starting point. For more complex canvases
-// (multiple actions with non-trivial logic, shared state, a custom renderer,
-// etc.) prefer splitting things out: move each action handler into its own
-// function, extract `open`/`onClose` into helpers, and pull large units
-// (renderer assets, schema definitions, shared utilities) into sibling files
-// imported from this entry point. Keep extension.mjs focused on wiring.
-
 import { createServer } from "node:http";
-import { joinSession, createCanvas } from "@microsoft/copilot-sdk/extension";
+import { readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { createCanvas, joinSession } from "@microsoft/copilot-sdk/extension";
+import { Manager } from "./manager.mjs";
 
-// One local HTTP server per open canvas instance. Each instance gets its own
-// ephemeral port so multiple canvases (or multiple opens of the same canvas)
-// don't collide. Replace this with your real renderer — point a static-file
-// server, a Vite/Next dev server, or any framework you like at the same URL.
+const manager = new Manager(fileURLToPath(new URL("../../../", import.meta.url)));
 const servers = new Map();
+const assets = new Map([
+    ["", ["index.html", "text/html; charset=utf-8"]],
+    ["app.js", ["app.js", "text/javascript; charset=utf-8"]],
+    ["style.css", ["style.css", "text/css; charset=utf-8"]],
+]);
 
-function renderHtml(instanceId) {
-    return `<!doctype html>
-<html>
-  <head><meta charset="utf-8" /><title>azure-demo-manager</title></head>
-  <body style="font-family: system-ui; padding: 1rem;">
-    <h1>azure-demo-manager</h1>
-    <p>Hello from a local canvas server.</p>
-    <p>Instance: <code>${instanceId}</code></p>
-  </body>
-</html>`;
-}
-
-async function startServer(instanceId) {
-    const server = createServer((req, res) => {
-        res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.end(renderHtml(instanceId));
+async function startServer() {
+    const token = randomBytes(32).toString("hex");
+    const prefix = `/${token}/`;
+    const server = createServer(async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Referrer-Policy", "no-referrer");
+        try {
+            const origin = `http://127.0.0.1:${server.address().port}`;
+            if (req.headers.host !== new URL(origin).host || !req.url?.startsWith(prefix)) {
+                res.writeHead(404).end();
+                return;
+            }
+            const route = req.url.slice(prefix.length);
+            if (route === "favicon.ico" && req.method === "GET") {
+                res.writeHead(204).end();
+                return;
+            }
+            if (req.method === "GET" && assets.has(route)) {
+                const [file, type] = assets.get(route);
+                const nonce = randomBytes(16).toString("hex");
+                res.setHeader("Content-Security-Policy", `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`);
+                res.setHeader("Content-Type", type);
+                const content = await readFile(new URL(file, import.meta.url), "utf8");
+                res.end(content.replaceAll("NONCE_PLACEHOLDER", nonce));
+                return;
+            }
+            let result;
+            if (route === "api/state" && req.method === "GET") {
+                result = await manager.snapshot();
+            } else if (req.method === "POST" && ["api/plan", "api/approve", "api/refresh"].includes(route)) {
+                if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
+                    res.writeHead(403).end();
+                    return;
+                }
+                let body = "";
+                for await (const chunk of req) {
+                    body += chunk;
+                    if (Buffer.byteLength(body) > 65536) throw new Error("Request is too large.");
+                }
+                const input = JSON.parse(body);
+                if (route === "api/plan") result = await manager.plan(input);
+                if (route === "api/approve") result = await manager.approve(input);
+                if (route === "api/refresh") result = await manager.refresh();
+            } else {
+                res.writeHead(404).end();
+                return;
+            }
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify(result));
+        } catch (error) {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: error.message }));
+        }
     });
-    // Port 0 = let the OS pick a free ephemeral port. Bind to loopback only.
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    const port = typeof address === "object" && address ? address.port : 0;
-    return { server, url: `http://127.0.0.1:${port}/` };
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    return { server, url: `http://127.0.0.1:${server.address().port}${prefix}` };
 }
 
-const session = await joinSession({
-    canvases: { definitions: [
-        createCanvas({
-            id: "azure-demo-manager",
-            displayName: "azure-demo-manager",
-            description: "Example canvas - replace with your implementation",
-            // Optional JSON Schema describing the input passed to open():
-            // inputSchema: { type: "object", properties: {} },
-            actions: [
-                {
-                    name: "example_action",
-                    description: "Example agent-callable action on this canvas",
-                    // Optional JSON Schema for the action input:
-                    // inputSchema: { type: "object", properties: {} },
-                    handler: async (ctx) => {
-                        return { ok: true, instanceId: ctx.instanceId };
-                    },
+await joinSession({
+    canvases: { definitions: [createCanvas({
+        id: "azure-demo-manager",
+        displayName: "Azure demo manager",
+        description: "List repository demos, inspect Azure inventory, and run asynchronous Terraform plans with explicit apply/destroy approval.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        actions: [
+            {
+                name: "status",
+                description: "Read demo inventory and durable job progress; does not change Azure resources.",
+                handler: async () => {
+                    const state = await manager.snapshot();
+                    return {
+                        demos: state.demos.map(({ id, title, resources, target, dependents, cloud }) => ({ id, title, resources, target, dependents, cloud })),
+                        jobs: state.jobs,
+                    };
                 },
-            ],
-            // Called when the agent or host opens the canvas. We boot a local
-            // HTTP server on an ephemeral port and hand its URL back to the
-            // host so it can render the canvas. Re-opens with the same
-            // instanceId reuse the existing server.
-            open: async (ctx) => {
-                let entry = servers.get(ctx.instanceId);
-                if (!entry) {
-                    entry = await startServer(ctx.instanceId);
-                    servers.set(ctx.instanceId, entry);
-                }
-                return {
-                    title: "azure-demo-manager",
-                    url: entry.url,
-                };
             },
-            // Tear the per-instance server down when the canvas is closed so
-            // ports are not leaked across the lifetime of the extension.
-            onClose: async (ctx) => {
-                const entry = servers.get(ctx.instanceId);
-                if (entry) {
-                    servers.delete(ctx.instanceId);
-                    await new Promise((resolve) => entry.server.close(() => resolve()));
-                }
+            {
+                name: "refresh",
+                description: "Start a read-only asynchronous Azure resource inventory refresh.",
+                handler: () => manager.refresh(),
             },
-        }),
-    ] },
+        ],
+        open: async (ctx) => {
+            let entry = servers.get(ctx.instanceId);
+            if (!entry) {
+                entry = await startServer();
+                servers.set(ctx.instanceId, entry);
+            }
+            return { title: "Azure demo manager", url: entry.url };
+        },
+        onClose: async (ctx) => {
+            const entry = servers.get(ctx.instanceId);
+            if (entry) {
+                servers.delete(ctx.instanceId);
+                entry.server.closeAllConnections();
+                await new Promise((resolve) => entry.server.close(resolve));
+            }
+        },
+    })] },
 });
