@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Trace a fictional supplier outage through a Foundry IQ entity graph and inspect agentic retrieval evidence." />
+    <title>Foundry IQ | Supply chain evidence</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./baseline.css" />
+    <link rel="stylesheet" href="./workbench.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="demo-shell">
+      <header class="demo-header">
+        <a class="demo-brand" href="./" aria-label="Foundry IQ demo home">
+          <span class="demo-brand__family">Microsoft Foundry</span>
+          <span class="demo-brand__divider" aria-hidden="true"></span>
+          <span>Foundry IQ</span>
+        </a>
+        <div class="demo-header__actions">
+          <a class="header-link" href="https://github.com/michalmar/azure-bits/tree/main/foundry-iq-knowledge-graphs">GitHub</a>
+        </div>
+      </header>
+      <main class="demo-main">
+        <div class="demo-page-head">
+          <h1>Trace a supplier outage.</h1>
+          <p class="demo-lead">One question, two ways to find evidence in the same documents.</p>
+        </div>
+        <div class="demo-workbench">
+          <aside class="demo-workbench__controls" aria-label="Demo scenario">
+            <section class="scenario" aria-labelledby="question-label">
+              <h2 id="question-label">The question</h2>
+              <p id="question">Which products are affected by the Aurelia Ceramics outage, and through which component?</p>
+            </section>
+            <div class="run-controls">
+              <button id="sample" class="demo-button demo-button--primary" type="button" disabled>Show sample results</button>
+              <button id="live" class="demo-button demo-button--secondary" type="button" hidden>Run live in Azure</button>
+              <p id="capability" class="demo-support">Checking demo availability…</p>
+              <noscript>Enable JavaScript to run the demo.</noscript>
+            </div>
+            <details class="corpus">
+              <summary>Inspect the fictional documents</summary>
+              <ul id="corpus"></ul>
+            </details>
+            <details class="flow">
+              <summary>Where did the graph come from?</summary>
+              <p>GPT-6 Luna extracted the relationships during setup. The app calls Foundry IQ directly, with no Foundry agent or extra LLM call to rewrite the results.</p>
+            </details>
+          </aside>
+          <section class="demo-workbench__output" aria-label="Demo scenarios">
+            <div class="scenario-tabs" role="tablist" aria-label="Ways to find evidence">
+              <button id="graph-tab" type="button" role="tab" aria-selected="true" aria-controls="graph-panel">01 <span>Entity graph</span></button>
+              <button id="retrieval-tab" type="button" role="tab" aria-selected="false" aria-controls="retrieval-panel" tabindex="-1">02 <span>Agentic retrieval</span></button>
+            </div>
+            <p id="status" role="status">One run fills both tabs.</p>
+            <section id="graph-panel" class="scenario-panel" role="tabpanel" aria-labelledby="graph-tab" tabindex="0">
+              <h2>Follow the relationships.</h2>
+              <p>A GQL query follows supplier and product links through a shared component. Each matching path comes with source citations.</p>
+              <figure id="graph-overview" hidden>
+                <div id="graph-map"></div>
+                <figcaption class="graph-caption">
+                  <span id="graph-count"></span>
+                  <span id="graph-match" hidden>Matching paths highlighted</span>
+                </figcaption>
+                <details>
+                  <summary>List all graph relationships</summary>
+                  <ul id="graph-relationships"></ul>
+                </details>
+              </figure>
+              <div id="graph-results" class="evidence" hidden>
+                <h3>Matching paths and citations</h3>
+                <p id="graph-summary"></p>
+                <ol id="paths" class="paths" aria-label="Supplier to product paths"></ol>
+                <ul id="graph-sources" class="sources" aria-label="Graph source documents"></ul>
+                <details>
+                  <summary>View graph query (GQL)</summary>
+                  <pre id="query"></pre>
+                </details>
+                <details id="graph-raw" hidden>
+                  <summary>Raw Foundry IQ graph response</summary>
+                  <p class="demo-support"></p>
+                  <pre class="raw-json" tabindex="0" role="region" aria-label="Raw graph response JSON"></pre>
+                </details>
+              </div>
+            </section>
+            <section id="retrieval-panel" class="scenario-panel" role="tabpanel" aria-labelledby="retrieval-tab" tabindex="0" hidden>
+              <h2>Find the source passages.</h2>
+              <p>Microsoft-Retriever-1 plans searches over the document index. It returns evidence, not a graph traversal or a written answer.</p>
+              <p id="retrieval-empty" class="demo-support">Run the demo to see the searches and the passages they found.</p>
+              <div id="retrieval-results" class="evidence" hidden>
+                <h3>Search activity and passages</h3>
+                <p id="retrieval-summary"></p>
+                <details open>
+                  <summary>Retrieval activity</summary>
+                  <ul id="activity"></ul>
+                </details>
+                <ul id="retrieval-sources" class="sources" aria-label="Retrieved source documents"></ul>
+                <details id="retrieval-raw" hidden>
+                  <summary>Raw Foundry IQ retrieval response</summary>
+                  <p class="demo-support"></p>
+                  <pre class="raw-json" tabindex="0" role="region" aria-label="Raw retrieval response JSON"></pre>
+                </details>
+              </div>
+            </section>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

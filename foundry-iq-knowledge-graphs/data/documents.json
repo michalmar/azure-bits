@@ -1,0 +1,38 @@
+[
+  {
+    "id": "supplier-notice",
+    "title": "Supplier notice | Aurelia Ceramics",
+    "content": "Aurelia Ceramics has halted production of component C-17. Aurelia Ceramics supplies C-17, a ceramic isolator, to the assembly line.",
+    "edges": [["supplies", "Aurelia Ceramics", "C-17"]]
+  },
+  {
+    "id": "ridge-bom",
+    "title": "Assembly record | RidgeSense R2",
+    "content": "RidgeSense R2 requires component C-17 in its measurement assembly. Component C-17 is required on every RidgeSense R2 unit.",
+    "edges": [["requires", "RidgeSense R2", "C-17"]]
+  },
+  {
+    "id": "frost-bom",
+    "title": "Assembly record | FrostTrack F4",
+    "content": "FrostTrack F4 requires component C-17 to mount its sensor. There is no approved substitute for C-17 on the FrostTrack F4 line.",
+    "edges": [["requires", "FrostTrack F4", "C-17"]]
+  },
+  {
+    "id": "dock-bom",
+    "title": "Assembly record | DockPulse D1",
+    "content": "DockPulse D1 requires component C-19. Its C-19 polymer sleeve is physically similar to the C-17 ceramic isolator but is not interchangeable.",
+    "edges": [["requires", "DockPulse D1", "C-19"]]
+  },
+  {
+    "id": "alternate-supplier",
+    "title": "Supplier register | Birch Polymers",
+    "content": "Birch Polymers supplies C-19, the polymer sleeve. The Birch Polymers production line is operating normally.",
+    "edges": [["supplies", "Birch Polymers", "C-19"]]
+  },
+  {
+    "id": "service-bulletin",
+    "title": "Service bulletin | Diagnostic tooling",
+    "content": "The bench diagnostic guide mentions Aurelia Ceramics and C-17 for comparison with the test fixture. It does not define any product's component requirements.",
+    "edges": []
+  }
+]

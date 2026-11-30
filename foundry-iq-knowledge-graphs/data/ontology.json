@@ -1,0 +1,26 @@
+{
+  "@context": {
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "ex": "https://schema.search.azure.com/entities#"
+  },
+  "@graph": [
+    {"@id": "ex:Supplier", "@type": "owl:Class", "rdfs:comment": "A supplier company. Use its exact business name."},
+    {"@id": "ex:Component", "@type": "owl:Class", "rdfs:comment": "A part identified by its exact component code, such as C-17."},
+    {"@id": "ex:Product", "@type": "owl:Class", "rdfs:comment": "A finished product identified by its exact name and model."},
+    {
+      "@id": "ex:supplies",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {"@id": "ex:Supplier"},
+      "rdfs:range": {"@id": "ex:Component"},
+      "rdfs:comment": "Explicitly supplies the part. A mere mention does not establish a relationship."
+    },
+    {
+      "@id": "ex:requires",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {"@id": "ex:Product"},
+      "rdfs:range": {"@id": "ex:Component"},
+      "rdfs:comment": "Explicitly requires the component in the production assembly, not merely a comparison or mention."
+    }
+  ]
+}

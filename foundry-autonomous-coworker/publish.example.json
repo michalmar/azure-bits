@@ -1,0 +1,21 @@
+{
+  "agentDisplayName": "Release Check",
+  "publishAsAutopilot": true,
+  "publishScope": "Tenant",
+  "appVersion": "1.0.0",
+  "canRespondWithoutMention": true,
+  "shortDescription": "Flags missing launch checks in a demo Teams chat.",
+  "fullDescription": "Reports pending release checks from fictional status messages. The release manager makes the go/no-go decision.",
+  "developerName": "<approved-publisher>",
+  "developerWebsiteUrl": "<approved-developer-https-url>",
+  "privacyUrl": "<approved-privacy-https-url>",
+  "termsOfUseUrl": "<approved-terms-https-url>",
+  "useAgenticUserTemplate": true,
+  "agenticUserTemplate": {
+    "Id": "digitalWorkerTemplate",
+    "File": "agenticUserTemplateManifest.json",
+    "SchemaVersion": "0.1.0-preview",
+    "AgentIdentityBlueprintId": "<blueprint-client-id>",
+    "CommunicationProtocol": "activityProtocol"
+  }
+}

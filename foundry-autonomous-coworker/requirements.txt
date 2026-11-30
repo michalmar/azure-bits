@@ -1,0 +1,1 @@
+azure-ai-agentserver-activity==1.0.0

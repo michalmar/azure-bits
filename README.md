@@ -1,8 +1,8 @@
 # Azure Bits
 
 Small, focused demos of Azure services and Microsoft Foundry capabilities. Each
-demo is self-contained in a top-level folder with its application code,
-frontend, tests, infrastructure, and detailed setup instructions.
+demo is self-contained in a top-level folder with its code and setup
+instructions, plus any frontend, tests, or infrastructure it needs.
 
 **Browse the interactive catalog:** [GitHub Pages demo directory](https://michalmar.github.io/azure-bits/) (or serve the repository root locally with `python3 -m http.server 8000` and open [`index.html`](index.html)).
 
@@ -10,6 +10,8 @@ frontend, tests, infrastructure, and detailed setup instructions.
 
 | Demo | Description | Frontend | Run and deploy |
 | --- | --- | --- | --- |
+| [Foundry autonomous coworker](foundry-autonomous-coworker/) | A release status prompts an agent to flag missing sign-off as itself; the decision stays with the release manager. | Microsoft Teams group chat (Frontier preview; not deployed) | [Offline rehearsal and tenant checklist](foundry-autonomous-coworker/README.md) · [Terraform](foundry-autonomous-coworker/infra/) |
+| [Foundry IQ knowledge graphs](foundry-iq-knowledge-graphs/) | Trace a fictional supplier outage across documents with an entity graph, then inspect agentic retrieval evidence and Microsoft-Retriever-1 planning activity. | [Live demo (Entra allowlist)](https://foundry-iq-knowledge-graphs-demo.mangoplant-89bf92cc.swedencentral.azurecontainerapps.io/) | [Offline preview](foundry-iq-knowledge-graphs/README.md#run-locally) · [Terraform setup](foundry-iq-knowledge-graphs/infra/) |
 | [Foundry decision models](foundry-decision-models/) | Runs Microsoft-Decision-1.1 and GPT-6 Luna in parallel, one ticket at a time per model. Compare answers as they arrive, ground truth, and response times. | [Live demo (Entra allowlist)](https://foundry-decision-models-demo.salmonpebble-f9021b7a.swedencentral.azurecontainerapps.io) | [Offline preview and Foundry setup](foundry-decision-models/README.md) |
 | [Foundry Copilot harness](foundry-copilot-harness/) | One-click workshop planner over fictional CSV offers: a versioned skill, Python calculation in the managed sandbox, web search and verified downloadable reports. Uses the existing Foundry project; all authenticated users of the configured Entra tenant can access it. | [Live demo](https://foundry-copilot-harness-demo.mangoplant-89bf92cc.swedencentral.azurecontainerapps.io) · [Frontend source](foundry-copilot-harness/static/) | [Local preview and deployment guide](foundry-copilot-harness/README.md) |
 | [AI Gateway governance](ai-gateway-governance/) | Meeting-notes summarizer that compares a direct model call with Azure API Management AI Gateway. The gateway denies the large model (rate or token limit) and the app falls back to the small one. Managed identities authenticate both paths; a per-identity rate limit rejects bursts with a consistent error. Every decision is recorded in an audit trail. | [Live demo](https://ai-gateway-governance-demo.salmonbush-57fddba4.swedencentral.azurecontainerapps.io) · [Frontend source](ai-gateway-governance/static/) | [Run locally](ai-gateway-governance/README.md#run-locally) · [Deploy to Azure](ai-gateway-governance/README.md#deploy-to-azure) |
